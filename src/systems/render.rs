@@ -15,11 +15,29 @@
 #![warn(clippy::all)]
 
 use crate::constants::*;
-use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
 use bevy::{math::ivec3, prelude::*};
 use bevy_simple_tilemap::prelude::*;
+
+/// The tileset, for things that are drawn as sprites because they move.
+#[derive(Resource)]
+pub struct Tileset {
+    image: Handle<Image>,
+    layout: Handle<TextureAtlasLayout>,
+}
+
+impl Tileset {
+    pub fn sprite(&self, index: u32) -> Sprite {
+        Sprite::from_atlas_image(
+            self.image.clone(),
+            TextureAtlas {
+                layout: self.layout.clone(),
+                index: index as usize,
+            },
+        )
+    }
+}
 
 pub fn setup(
     asset_server: Res<AssetServer>,
@@ -30,6 +48,10 @@ pub fn setup(
     let image = asset_server.load("64x64_tileset.png");
     let layout = TextureAtlasLayout::from_grid(UVec2::splat(TILE_SIZE as u32), 10, 4, None, None);
     let layout_handle = texture_atlas_layouts.add(layout);
+    commands.insert_resource(Tileset {
+        image: image.clone(),
+        layout: layout_handle.clone(),
+    });
 
     // Disable MSAA, as it produces weird rendering artifacts.
     commands.spawn((Camera2d, Msaa::Off));
@@ -40,69 +62,6 @@ pub fn setup(
     commands.insert_resource(Map::new(MAP_WIDTH as usize, MAP_HEIGHT as usize));
 }
 
-pub fn show_player(player: Res<Player>, mut query: Query<&mut TileMap>) {
-    for mut tm in query.iter_mut() {
-        tm.clear_layer(PLAYER_LAYER);
-
-        tm.set_tile(
-            ivec3(player.x, -player.y, PLAYER_LAYER),
-            Some(Tile {
-                sprite_index: SpriteIndex::Person as u32,
-                ..Default::default()
-            }),
-        );
-    }
-}
-
-pub fn show_elevator(elev: Res<Elevator>, mut query: Query<&mut TileMap>) {
-    for mut tm in query.iter_mut() {
-        tm.clear_layer(ELEVATOR_LAYER);
-
-        // Elevator body.
-        tm.set_tile(
-            ivec3(
-                ELEVATOR_SHAFT_X,
-                1 - GRASS_LEVEL - elev.depth(),
-                ELEVATOR_LAYER,
-            ),
-            Some(Tile {
-                sprite_index: SpriteIndex::Elevator as u32,
-                ..Default::default()
-            }),
-        );
-        for i in 0..elev.depth() {
-            tm.set_tile(
-                ivec3(ELEVATOR_SHAFT_X, 1 - GRASS_LEVEL - i, ELEVATOR_LAYER),
-                Some(Tile {
-                    sprite_index: SpriteIndex::ElevatorCable as u32,
-                    ..Default::default()
-                }),
-            );
-        }
-        tm.set_tile(
-            ivec3(ELEVATOR_SHAFT_X, 2 - GRASS_LEVEL, ELEVATOR_LAYER),
-            Some(Tile {
-                sprite_index: SpriteIndex::ElevatorHook as u32,
-                ..Default::default()
-            }),
-        );
-        tm.set_tile(
-            ivec3(ELEVATOR_SHAFT_X + 1, 2 - GRASS_LEVEL, ELEVATOR_LAYER),
-            Some(Tile {
-                sprite_index: SpriteIndex::ElevatorTowerTop as u32,
-                ..Default::default()
-            }),
-        );
-        tm.set_tile(
-            ivec3(ELEVATOR_SHAFT_X + 1, 1 - GRASS_LEVEL, ELEVATOR_LAYER),
-            Some(Tile {
-                sprite_index: SpriteIndex::ElevatorTowerBottom as u32,
-                ..Default::default()
-            }),
-        );
-    }
-}
-
 pub fn update_tilemap(player: Res<Player>, map: Res<Map>, mut query: Query<&mut TileMap>) {
     for mut tm in query.iter_mut() {
         if tm.is_added() {
@@ -111,6 +70,21 @@ pub fn update_tilemap(player: Res<Player>, map: Res<Map>, mut query: Query<&mut 
                 for y in 0..MAP_HEIGHT {
                     set_tile(&mut tm, x, -y, map.tile(x, y));
                 }
+            }
+
+            // The elevator's tower and hook. The rest of it moves: see miner.rs.
+            for (x, y, sprite) in [
+                (0, 2, SpriteIndex::ElevatorHook),
+                (1, 2, SpriteIndex::ElevatorTowerTop),
+                (1, 1, SpriteIndex::ElevatorTowerBottom),
+            ] {
+                tm.set_tile(
+                    ivec3(ELEVATOR_SHAFT_X + x, y - GRASS_LEVEL, ELEVATOR_LAYER),
+                    Some(Tile {
+                        sprite_index: sprite as u32,
+                        ..Default::default()
+                    }),
+                );
             }
         } else {
             // After that, only the area around the player can change.
@@ -158,7 +132,18 @@ fn set_tile(tm: &mut TileMap, x: i32, y: i32, t: TileType) {
     if t == TileType::Void {
         return;
     }
-    let si = match t {
+    tm.set_tile(
+        ivec3(x, y, 0),
+        Some(Tile {
+            sprite_index: sprite_index(t),
+            ..Default::default()
+        }),
+    )
+}
+
+/// Where to find the picture of a tile in the tileset.
+pub fn sprite_index(t: TileType) -> u32 {
+    match t {
         TileType::Empty => SpriteIndex::Empty as u32,
         TileType::Sky => SpriteIndex::Sky as u32,
         TileType::Grass => SpriteIndex::Grass as u32,
@@ -172,12 +157,5 @@ fn set_tile(tm: &mut TileMap, x: i32, y: i32, t: TileType) {
         }
         TileType::Water => SpriteIndex::Water as u32,
         _ => SpriteIndex::Border as u32,
-    };
-    tm.set_tile(
-        ivec3(x, y, 0),
-        Some(Tile {
-            sprite_index: si,
-            ..Default::default()
-        }),
-    )
+    }
 }

@@ -6,3 +6,6 @@ https://opengameart.org/users/owlishmedia
 
 Creative Commons CCO 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
+
+The treasure and cracks in the tileset, and all of miner.png, are drawn by
+scripts/make-art.py.

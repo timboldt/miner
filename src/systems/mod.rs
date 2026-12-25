@@ -14,9 +14,11 @@
 
 #![warn(clippy::all)]
 
+pub mod effects;
 pub mod elevator;
 pub mod help;
 pub mod input;
+pub mod miner;
 pub mod player;
 pub mod render;
 pub mod text;

@@ -18,6 +18,7 @@ use crate::constants::*;
 use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
+use crate::systems::miner::Miner;
 use bevy::prelude::*;
 
 pub fn player_input(
@@ -89,7 +90,7 @@ pub fn elevator_input(
 pub fn camera_input(
     mut tf: Single<&mut Transform, With<Camera2d>>,
     window: Single<&Window>,
-    player: Res<Player>,
+    miner: Single<&Miner>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
 ) {
@@ -104,13 +105,13 @@ pub fn camera_input(
     tf.scale = tf.scale.max(Vec3::ONE);
     // Follow the player, but don't show the emptiness beyond the edges of the map.
     let view = window.size() * tf.scale.truncate();
-    tf.translation.x = camera_axis(player.x, MAP_WIDTH, view.x);
-    tf.translation.y = -camera_axis(player.y, MAP_HEIGHT, view.y);
+    tf.translation.x = camera_axis(miner.position().x, MAP_WIDTH, view.x);
+    tf.translation.y = -camera_axis(miner.position().y, MAP_HEIGHT, view.y);
 }
 
-/// Where to center the camera along one axis, given the player's tile, the number of tiles in the
+/// Where to center the camera along one axis, given the player's position in tiles, the number of tiles in the
 /// map and the length of the visible area.
-fn camera_axis(player: i32, map_tiles: i32, view: f32) -> f32 {
+fn camera_axis(player: f32, map_tiles: i32, view: f32) -> f32 {
     let tile = TILE_SIZE as f32;
     // Tiles are centered on their coordinates, so the map starts half a tile before zero.
     let min = -tile / 2.0 + view / 2.0;
@@ -119,7 +120,7 @@ fn camera_axis(player: i32, map_tiles: i32, view: f32) -> f32 {
         // The whole map fits: center it.
         (min + max) / 2.0
     } else {
-        (player as f32 * tile).clamp(min, max)
+        (player * tile).clamp(min, max)
     }
 }
 
@@ -131,18 +132,18 @@ mod tests {
 
     #[test]
     fn camera_follows_player_in_the_middle() {
-        assert_eq!(1280.0, camera_axis(20, 40, 1000.0));
+        assert_eq!(1280.0, camera_axis(20.0, 40, 1000.0));
     }
 
     #[test]
     fn camera_stops_at_map_edges() {
-        assert_eq!(-32.0 + 500.0, camera_axis(1, 40, 1000.0));
-        assert_eq!(2528.0 - 500.0, camera_axis(38, 40, 1000.0));
+        assert_eq!(-32.0 + 500.0, camera_axis(1.0, 40, 1000.0));
+        assert_eq!(2528.0 - 500.0, camera_axis(38.0, 40, 1000.0));
     }
 
     #[test]
     fn camera_centers_map_smaller_than_view() {
-        assert_eq!(1248.0, camera_axis(1, 40, 5000.0));
-        assert_eq!(1248.0, camera_axis(38, 40, 5000.0));
+        assert_eq!(1248.0, camera_axis(1.0, 40, 5000.0));
+        assert_eq!(1248.0, camera_axis(38.0, 40, 5000.0));
     }
 }
