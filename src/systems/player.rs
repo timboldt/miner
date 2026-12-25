@@ -19,7 +19,7 @@ use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
 use crate::model::rules::{self, Find, Hazard};
-use crate::systems::game::Outcome;
+use crate::systems::game::Phase;
 use bevy::prelude::*;
 use rand::random_range;
 
@@ -35,6 +35,7 @@ pub struct Dug {
 /// Something happened that the player should hear about.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum News {
+    Welcome,
     Found { value: u8, price: i32 },
     Hazard(Hazard),
     Deposited(i32),
@@ -59,7 +60,7 @@ pub enum Blocked {
 pub fn move_player(
     mut player: ResMut<Player>,
     mut map: ResMut<Map>,
-    mut outcome: ResMut<Outcome>,
+    mut phase: ResMut<Phase>,
     elev: Res<Elevator>,
     mut dug: MessageWriter<Dug>,
     mut news: MessageWriter<News>,
@@ -116,6 +117,7 @@ pub fn move_player(
         TileType::Treasure { value } => {
             let price = rules::treasure_price(
                 value,
+                player.skill(),
                 random_range(0..rules::AMOUNT_ROLLS),
                 random_range(0..rules::AMOUNT_ROLLS),
             );
@@ -137,7 +139,7 @@ pub fn move_player(
                 }
             }
             if player.money() > rules::WINNING_MONEY {
-                *outcome = Outcome::Won;
+                *phase = Phase::Won;
             }
         }
         TileType::Store => {
@@ -269,7 +271,7 @@ mod tests {
                 .add_message::<News>()
                 .add_message::<Blocked>()
                 .insert_resource(map)
-                .insert_resource(Outcome::Playing)
+                .insert_resource(Phase::Playing)
                 .insert_resource(Player::new(x, y))
                 .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
                 .add_systems(Update, move_player);
@@ -384,10 +386,10 @@ mod tests {
         assert_eq!((39, SKY_HEIGHT), game.position());
         assert_eq!(5000, game.player().money());
         // It takes more than that.
-        assert_eq!(Outcome::Playing, *game.0.world().resource::<Outcome>());
+        assert_eq!(Phase::Playing, *game.0.world().resource::<Phase>());
         game.player().receive_cash(1);
         game.go(1, 0, false);
-        assert_eq!(Outcome::Won, *game.0.world().resource::<Outcome>());
+        assert_eq!(Phase::Won, *game.0.world().resource::<Phase>());
     }
 
     #[test]

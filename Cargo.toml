@@ -13,6 +13,8 @@ rand = "0.10"
 # In the browser, rand gets its seed from JavaScript, which is opt-in.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.4", features = ["wasm_js"] }
+# For saving the game.
+web-sys = { version = "0.3", features = ["Storage", "Window"] }
 
 # Optimized for download size: cargo build --profile wasm-release
 [profile.wasm-release]

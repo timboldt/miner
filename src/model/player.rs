@@ -24,6 +24,7 @@ pub struct Player {
     pub target_x: i32,
     pub target_y: i32,
     pub rock_hammer: bool,
+    skill: i32,
     /// In the bank.
     money: i32,
     /// From treasure that hasn't been taken to the bank yet.
@@ -39,10 +40,41 @@ impl Player {
             target_x: x,
             target_y: y,
             rock_hammer: false,
+            skill: DEFAULT_SKILL,
             money: STARTING_MONEY,
             cash: 0,
             supplies: MAX_SUPPLIES,
         }
+    }
+
+    pub fn with_skill(mut self, skill: i32) -> Self {
+        self.skill = skill;
+        self
+    }
+
+    /// Picks up a saved game, unless it makes no sense.
+    pub fn restore(
+        (x, y): (i32, i32),
+        skill: i32,
+        money: i32,
+        cash: i32,
+        supplies: i32,
+    ) -> Option<Self> {
+        let ok = (1..=MAX_SKILL).contains(&skill)
+            && money >= 0
+            && cash >= 0
+            && (0..=MAX_SUPPLIES).contains(&supplies);
+        ok.then(|| Player {
+            skill,
+            money,
+            cash,
+            supplies,
+            ..Player::new(x, y)
+        })
+    }
+
+    pub fn skill(&self) -> i32 {
+        self.skill
     }
 
     pub fn money(&self) -> i32 {

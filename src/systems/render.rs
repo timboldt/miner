@@ -32,14 +32,19 @@ pub struct Tileset {
 }
 
 impl Tileset {
+    fn atlas(&self, index: u32) -> TextureAtlas {
+        TextureAtlas {
+            layout: self.layout.clone(),
+            index: index as usize,
+        }
+    }
+
     pub fn sprite(&self, index: u32) -> Sprite {
-        Sprite::from_atlas_image(
-            self.image.clone(),
-            TextureAtlas {
-                layout: self.layout.clone(),
-                index: index as usize,
-            },
-        )
+        Sprite::from_atlas_image(self.image.clone(), self.atlas(index))
+    }
+
+    pub fn ui_image(&self, index: u32) -> ImageNode {
+        ImageNode::from_atlas_image(self.image.clone(), self.atlas(index))
     }
 }
 
@@ -47,6 +52,7 @@ pub fn setup(
     asset_server: Res<AssetServer>,
     mut commands: Commands,
     mut texture_atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
+    map: Res<Map>,
 ) {
     // Load tilesheet texture and describe how it is divided into tiles.
     let image = asset_server.load("64x64_tileset.png");
@@ -64,7 +70,6 @@ pub fn setup(
     commands.spawn((TileMap::new(image, layout_handle), Transform::default()));
 
     // Anchored by the middle of the building.
-    let map = Map::new();
     for (kind, picture, size) in [
         (TileType::Bank, "bank.png", vec2(3.0, 2.0)),
         (TileType::Store, "store.png", vec2(2.0, 2.0)),
@@ -77,7 +82,6 @@ pub fn setup(
             ));
         }
     }
-    commands.insert_resource(map);
 }
 
 pub fn update_tilemap(

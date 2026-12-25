@@ -18,3 +18,4 @@ pub mod elevator;
 pub mod map;
 pub mod player;
 pub mod rules;
+pub mod save;

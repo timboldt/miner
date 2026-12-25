@@ -55,8 +55,20 @@ pub struct Map {
 
 impl Map {
     pub fn new() -> Self {
+        let mut map = Map::from_text(MINE).expect("the mine should be readable");
+        for (x, y) in VAULT_GEMS {
+            map.set_tile(x, y, TileType::Treasure { value: 3 });
+        }
+        map
+    }
+
+    /// Reads a drawing of the mine, with a line for each row and a character for each tile.
+    pub fn from_text(text: &str) -> Option<Self> {
         let mut tiles = Vec::with_capacity((MAP_WIDTH * MAP_HEIGHT) as usize);
-        for (y, line) in MINE.lines().enumerate() {
+        for (y, line) in text.lines().enumerate() {
+            if line.chars().count() != MAP_WIDTH as usize {
+                return None;
+            }
             for c in line.chars() {
                 tiles.push(match c {
                     '#' => TileType::Border,
@@ -67,22 +79,42 @@ impl Map {
                     'l' => TileType::Rock { hardness: 1 },
                     'g' => TileType::Rock { hardness: 2 },
                     'b' => TileType::Rock { hardness: 3 },
+                    '0'..='3' => TileType::Treasure {
+                        value: c as u8 - b'0',
+                    },
+                    '~' => TileType::Water,
                     'H' => TileType::Ladder,
                     '$' => TileType::Bank,
                     'E' => TileType::Store,
                     // The tower (T) is drawn separately.
                     ' ' | 'T' if y as i32 <= SKY_HEIGHT => TileType::Sky,
                     ' ' => TileType::Empty,
-                    _ => panic!("What is {c:?} doing in the mine?"),
+                    _ => return None,
                 });
             }
         }
-        assert_eq!((MAP_WIDTH * MAP_HEIGHT) as usize, tiles.len());
-        let mut map = Map { tiles };
-        for (x, y) in VAULT_GEMS {
-            map.set_tile(x, y, TileType::Treasure { value: 3 });
+        (tiles.len() == (MAP_WIDTH * MAP_HEIGHT) as usize).then_some(Map { tiles })
+    }
+
+    /// The opposite of `from_text`.
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        for row in self.tiles.chunks(MAP_WIDTH as usize) {
+            text.extend(row.iter().map(|tile| match tile {
+                TileType::Border | TileType::Void => '#',
+                TileType::Grass | TileType::Topsoil => '=',
+                TileType::Dirt => '.',
+                TileType::Rock { hardness } => ['s', 'l', 'g', 'b'][(*hardness).min(3) as usize],
+                TileType::Treasure { value } => (b'0' + (*value).min(3)) as char,
+                TileType::Water => '~',
+                TileType::Ladder => 'H',
+                TileType::Bank => '$',
+                TileType::Store => 'E',
+                TileType::Sky | TileType::Empty => ' ',
+            }));
+            text.push('\n');
         }
-        map
+        text
     }
 
     fn contains(x: i32, y: i32) -> bool {

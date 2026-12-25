@@ -20,6 +20,8 @@ You are a 19th-century miner. Bank more than $5,000, and you retire in style.
 - Digging uses up supplies. Buy more at a general store, with money from the bank: $1 each, and you can carry 500.
 - Walk into a building to do business there. You can't walk through one, so you may have to go underground to get to the other side.
 - A rescue costs $500, and leaves you next to a store. If you can't pay, you go bankrupt.
+- Pick a skill level from 1 to 8. Treasure is worth less at higher levels.
+- The game saves itself. Press Esc to go back to the title screen, and carry on whenever you like.
 - Watch out for cave-ins and, further down, springs.
 
 | | Supplies |
@@ -32,7 +34,7 @@ You are a 19th-century miner. Bank more than $5,000, and you retire in style.
 | Bailing out water | 30 |
 | Ladder | 8 |
 
-The mine, the prices and the odds are the ones from 1986, at skill level 4 of 8, except that gems are a little easier to find. There is a vault at the bottom of the mine that is worth breaking into. The original [mine](assets/original_mine.txt) and [pictures](assets/original_shapes.txt) were recovered from the floppy disk. Back then, the miner had a laser and ran on energy.
+The mine, the prices and the odds are the ones from 1986, except that gems are a little easier to find. There is a vault at the bottom of the mine that is worth breaking into. The original [mine](assets/original_mine.txt) and [pictures](assets/original_shapes.txt) were recovered from the floppy disk. Back then, the miner had a laser and ran on energy. The music is from the original as well, note for note.
 
 Player controls:
 
@@ -59,7 +61,7 @@ Sound:
 Help:
 
 - ? - show or hide the list of keys.
-- Esc - hide the list of keys.
+- Esc - hide the list of keys, or go to the title screen.
 
 ![Screenshot](assets/screenshot1.png?raw=true "Screen Shot")
 

@@ -35,6 +35,13 @@ impl Elevator {
         }
     }
 
+    /// Starts out at a depth other than zero.
+    pub fn at(mut self, depth: i32) -> Self {
+        self.set_target_depth(depth);
+        self.depth = self.target_depth;
+        self
+    }
+
     pub fn depth(&self) -> i32 {
         self.depth
     }
