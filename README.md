@@ -1,5 +1,7 @@
 # Miner
 
+**[Play it in your browser](https://timboldt.github.io/miner/)**
+
 ## Disclaimer
 
 This is not an officially supported Google product.
