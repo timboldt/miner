@@ -34,6 +34,10 @@ Zoom controls:
 - Z - zoom out.
 - X - zoom in.
 
+Sound:
+
+- M - turn sound off or on.
+
 Help:
 
 - ? - show or hide the list of keys.

@@ -5,9 +5,8 @@ authors = ["Tim Boldt <tim.boldt@gmail.com>"]
 edition = "2024"
 
 [dependencies]
-# Only what a 2D game needs, to keep the web download small. Add the "audio"
-# feature when the sounds in assets/ get hooked up.
-bevy = { version = "0.20", default-features = false, features = ["2d", "ui"] }
+# Only what a 2D game needs, to keep the web download small.
+bevy = { version = "0.20", default-features = false, features = ["2d", "ui", "audio"] }
 bevy_simple_tilemap = "0.22"
 rand = "0.10"
 

@@ -26,6 +26,25 @@
         status.textContent = "Miner couldn't start. It needs a browser with WebGL2.";
         status.hidden = false;
       };
+      // Browsers keep sound off until the player presses a key or clicks. The game opens its audio
+      // before that, so keep track of it, and wake it up when they do.
+      const audio = [];
+      if (globalThis.AudioContext) {
+        globalThis.AudioContext = class extends AudioContext {
+          constructor(...args) {
+            super(...args);
+            audio.push(this);
+          }
+        };
+      }
+      const wake = () => {
+        for (const context of audio) {
+          if (context.state === "suspended") context.resume().catch(console.warn);
+        }
+      };
+      for (const type of ["keydown", "pointerdown", "touchend"]) {
+        addEventListener(type, wake, { capture: true });
+      }
       try {
         const { default: init } = await import("./miner.js");
         // init() starts the game, which takes over from here.

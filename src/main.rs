@@ -54,13 +54,16 @@ fn main() {
         .insert_resource(Time::<Fixed>::from_seconds(ELEVATOR_STEP_SECONDS))
         .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
         .insert_resource(Player::new(PLAYER_START_X, PLAYER_START_Y))
+        .insert_resource(systems::sound::Muted(false))
         .add_message::<systems::player::Dug>()
+        .add_message::<systems::player::Hazard>()
         .add_systems(
             Startup,
             (
                 systems::render::setup,
                 systems::miner::setup.after(systems::render::setup),
                 systems::sky::setup,
+                systems::sound::setup,
                 systems::text::setup,
                 systems::help::setup,
             ),
@@ -72,6 +75,13 @@ fn main() {
                 // Input, then movement, then drawing the result.
                 (systems::input::player_input, systems::input::elevator_input).chain(),
                 systems::player::move_player,
+                (
+                    systems::sound::toggle_mute,
+                    systems::sound::play_digging,
+                    systems::sound::play_elevator,
+                    systems::sound::apply_mute,
+                )
+                    .chain(),
                 (
                     systems::miner::show_elevator,
                     systems::miner::show_miner,
@@ -85,6 +95,7 @@ fn main() {
                     systems::sky::drift,
                     systems::text::update_money,
                     systems::text::update_energy,
+                    systems::text::update_muted,
                     systems::help::toggle_help,
                 ),
             )
