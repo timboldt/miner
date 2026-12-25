@@ -29,11 +29,19 @@ pub struct Dug {
     pub tile: TileType,
 }
 
+/// Digging set off something nasty.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hazard {
+    Flood,
+    CaveIn,
+}
+
 pub fn move_player(
     mut player: ResMut<Player>,
     mut map: ResMut<Map>,
     elev: Res<Elevator>,
     mut dug: MessageWriter<Dug>,
+    mut hazards: MessageWriter<Hazard>,
 ) {
     let depth = elev.depth();
     let player_in_elevator = player.x == ELEVATOR_SHAFT_X && (player.y - SKY_HEIGHT) == depth;
@@ -84,6 +92,7 @@ pub fn move_player(
                     }
                     20 => {
                         // Flooding.
+                        hazards.write(Hazard::Flood);
                         for x in (player.target_x - 5)..=(player.target_x + 5) {
                             for y in (player.target_y - 5)..=(player.target_y + 5) {
                                 if rand::random_range(0..100) < 10
@@ -99,6 +108,7 @@ pub fn move_player(
                     }
                     21 => {
                         // Cave-in.
+                        hazards.write(Hazard::CaveIn);
                         for x in (player.target_x - 5)..=(player.target_x + 5) {
                             for y in (player.target_y - 5)..=(player.target_y + 5) {
                                 if rand::random_range(0..100) < 50

@@ -48,6 +48,7 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     ("Zoom", &[("Z", "Zoom out"), ("X", "Zoom in")]),
+    ("Sound", &[("M", "Turn sound off or on")]),
     ("Help", &[("?", "Show or hide this"), ("Esc", "Hide this")]),
 ];
 

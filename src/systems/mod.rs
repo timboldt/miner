@@ -22,4 +22,5 @@ pub mod miner;
 pub mod player;
 pub mod render;
 pub mod sky;
+pub mod sound;
 pub mod text;

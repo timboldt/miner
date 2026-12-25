@@ -39,6 +39,10 @@ impl Elevator {
         self.depth
     }
 
+    pub fn is_moving(&self) -> bool {
+        self.depth != self.target_depth
+    }
+
     pub fn set_target_depth(&mut self, target: i32) {
         self.target_depth = core::cmp::max(0, core::cmp::min(target, self.max_depth));
     }
@@ -67,10 +71,13 @@ mod tests {
     fn will_move() {
         let mut elev = Elevator::new(10);
 
+        assert!(!elev.is_moving());
         elev.set_target_depth(2);
+        assert!(elev.is_moving());
         assert_eq!(0, elev.depth());
         assert_eq!(1, elev.move_towards_target());
         assert_eq!(2, elev.move_towards_target());
+        assert!(!elev.is_moving());
         assert_eq!(2, elev.move_towards_target());
         assert_eq!(2, elev.depth());
 

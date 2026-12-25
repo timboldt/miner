@@ -15,8 +15,9 @@
 #![warn(clippy::all)]
 
 use crate::model::player::Player;
+use crate::systems::sound::Muted;
 use bevy::{
-    color::palettes::css::{GOLD, ORANGE},
+    color::palettes::css::{GOLD, ORANGE, SILVER},
     prelude::*,
 };
 
@@ -25,6 +26,9 @@ pub struct MoneyText;
 
 #[derive(Component)]
 pub struct EnergyText;
+
+#[derive(Component)]
+pub struct MutedText;
 
 const FONT_SIZE: FontSize = FontSize::Px(30.0);
 
@@ -40,7 +44,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
         ..default()
     };
 
-    // A row along the top of the window: "Money: 1000  Energy: 100  ?: Help"
+    // A row along the top of the window: "Money: 1000  Energy: 100  ?: Help  Sound off"
     commands.spawn((
         Node {
             column_gap: px(16),
@@ -67,7 +71,14 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                     EnergyText,
                 )],
             ),
-            (Text::new("?: Help"), label_font),
+            (Text::new("?: Help"), label_font.clone()),
+            (
+                Text::new("Sound off"),
+                label_font,
+                TextColor(SILVER.into()),
+                Visibility::Hidden,
+                MutedText,
+            ),
         ],
     ));
 }
@@ -78,4 +89,12 @@ pub fn update_money(player: Res<Player>, mut span: Single<&mut TextSpan, With<Mo
 
 pub fn update_energy(player: Res<Player>, mut span: Single<&mut TextSpan, With<EnergyText>>) {
     span.0 = player.energy().to_string();
+}
+
+pub fn update_muted(muted: Res<Muted>, mut visibility: Single<&mut Visibility, With<MutedText>>) {
+    **visibility = if muted.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
 }
