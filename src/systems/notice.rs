@@ -14,25 +14,36 @@
 
 #![warn(clippy::all)]
 
-//! Tells the player why something didn't work, with a short message and a clunk.
+//! Short messages: what just happened, or why something didn't work, which also gets a clunk.
 
-use crate::systems::player::Blocked;
+use crate::model::player::Player;
+use crate::model::rules::{Hazard, LOW_SUPPLIES, RESCUE_PRICE, WINNING_MONEY};
+use crate::systems::game::RescueRequest;
+use crate::systems::player::{Blocked, News};
 use crate::systems::sound::{Muted, Sounds};
 use bevy::prelude::*;
 
 const SHOW_SECONDS: f32 = 2.5;
+const WELCOME_SECONDS: f32 = 8.0;
 /// Holding down a key keeps on failing. That is still the same problem, so only clunk again after
 /// a break that is longer than the time between repeats.
 const SAME_PROBLEM_SECONDS: f32 = 0.35;
 
 #[derive(Component)]
 pub struct Notice {
+    /// A new message to show, and whether it is good news.
+    next: Option<(String, bool)>,
     /// The last thing that went wrong, and how long ago.
     last: Option<(Blocked, f32)>,
+    /// How much longer to show the message.
+    left: f32,
+    /// Whether the message on the screen is good news.
+    good: bool,
+    was_low: bool,
 }
 
 impl Notice {
-    /// Returns true if this is news.
+    /// Returns true if this is a new problem.
     fn report(&mut self, problem: Blocked) -> bool {
         let known =
             matches!(self.last, Some((p, age)) if p == problem && age < SAME_PROBLEM_SECONDS);
@@ -41,14 +52,35 @@ impl Notice {
     }
 }
 
-fn message(problem: Blocked) -> &'static str {
+fn problem_message(problem: Blocked) -> &'static str {
     match problem {
-        Blocked::NoEnergy => "Out of energy! Buy more at the bank, or press R for a rescue.",
+        Blocked::NoSupplies => "Out of supplies! Buy more at a store, or press R for a rescue.",
         Blocked::RockNeedsShift => "That's rock. Hold Shift to break it.",
-        Blocked::RockNeedsEnergy => "Not enough energy to break this rock.",
+        Blocked::RockNeedsSupplies => "Not enough supplies to break this rock.",
+        Blocked::WaterNeedsShift => "That's water. Hold Shift to bail it out.",
+        Blocked::WaterNeedsSupplies => "Not enough supplies to bail out the water.",
         Blocked::ClimbNeedsLadder => "Nothing to climb. Press L to build a ladder.",
-        Blocked::Grass => "You can't dig through the grass.",
-        Blocked::Water => "You can't go through water.",
+        Blocked::Topsoil => {
+            "The ground is too stony to dig here. Find a ladder, or take the elevator."
+        }
+        Blocked::NothingToDeposit => "Come back when you have cash to deposit.",
+        Blocked::NothingToBuy => "You can't carry any more supplies.",
+        Blocked::NoMoney => "You have no money in the bank.",
+    }
+}
+
+fn news_message(news: News) -> String {
+    match news {
+        News::Found { value, price } => {
+            let name = ["Silver", "Gold", "Platinum", "Gems"][value.min(3) as usize];
+            format!("{name}! Worth ${price}.")
+        }
+        News::Hazard(Hazard::CaveIn) => "Cave-in!".into(),
+        News::Hazard(Hazard::Flood) => {
+            "You hit a spring! Every tunnel from here down is flooded.".into()
+        }
+        News::Deposited(amount) => format!("Deposited ${amount}."),
+        News::Bought(amount) => format!("Bought supplies for ${amount}."),
     }
 }
 
@@ -63,15 +95,23 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
             ..default()
         },
         children![(
-            Notice { last: None },
-            Visibility::Hidden,
+            Notice {
+                next: None,
+                last: None,
+                left: WELCOME_SECONDS,
+                good: true,
+                was_low: false,
+            },
+            Visibility::Inherited,
             Node {
                 padding: UiRect::axes(px(16), px(8)),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.85)),
             children![(
-                Text::default(),
+                Text::new(format!(
+                    "Bank more than ${WINNING_MONEY} to retire in style. Press ? for help."
+                )),
                 TextFont {
                     font: asset_server.load("fonts/FiraSans-Bold.ttf").into(),
                     font_size: FontSize::Px(24.0),
@@ -82,34 +122,74 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
     ));
 }
 
-pub fn explain(
+pub fn explain_problems(
     mut commands: Commands,
-    time: Res<Time>,
     sounds: Res<Sounds>,
     muted: Res<Muted>,
     mut blocked: MessageReader<Blocked>,
+    mut notice: Single<&mut Notice>,
+) {
+    for &problem in blocked.read() {
+        // Still leaning on the door after doing business there.
+        let done = matches!(problem, Blocked::NothingToDeposit | Blocked::NothingToBuy);
+        if done && notice.good && notice.left > 0.0 {
+            continue;
+        }
+        if notice.report(problem) {
+            sounds.play_clunk(&mut commands, &muted);
+        }
+        notice.next = Some((problem_message(problem).into(), false));
+    }
+}
+
+pub fn tell_news(
+    player: Res<Player>,
+    rescue: Res<RescueRequest>,
+    mut news: MessageReader<News>,
+    mut notice: Single<&mut Notice>,
+) {
+    let low = player.supplies() < LOW_SUPPLIES;
+    if low && !notice.was_low {
+        notice.next = Some(("Supplies are running low!".into(), false));
+    }
+    notice.was_low = low;
+    for &news in news.read() {
+        notice.next = Some((news_message(news), true));
+    }
+    if rescue.seconds > 0.0 {
+        let message = if player.can_afford_rescue() {
+            format!("A rescue costs ${RESCUE_PRICE}. Press R again to pay.")
+        } else {
+            format!("You can't pay the ${RESCUE_PRICE} for a rescue. Press R again to give up.")
+        };
+        notice.next = Some((message, false));
+    }
+}
+
+pub fn show(
+    time: Res<Time>,
     notice: Single<(&mut Notice, &mut Visibility, &Children)>,
     mut texts: Query<&mut Text>,
 ) {
     let (mut notice, mut visibility, children) = notice.into_inner();
+    notice.left -= time.delta_secs();
     if let Some((_, age)) = &mut notice.last {
         *age += time.delta_secs();
-        if *age > SHOW_SECONDS {
-            notice.last = None;
-            *visibility = Visibility::Hidden;
-        }
     }
-    for &problem in blocked.read() {
-        if notice.report(problem) {
-            sounds.play_clunk(&mut commands, &muted);
-        }
-        *visibility = Visibility::Inherited;
+    if let Some((message, good)) = notice.next.take() {
+        notice.left = SHOW_SECONDS;
+        notice.good = good;
         for &child in children {
             if let Ok(mut text) = texts.get_mut(child) {
-                text.0 = message(problem).into();
+                text.set_if_neq(Text(message.clone()));
             }
         }
     }
+    visibility.set_if_neq(if notice.left > 0.0 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
 }
 
 #[cfg(test)]
@@ -118,10 +198,16 @@ mod tests {
 
     #[test]
     fn clunks_once_while_a_key_is_held() {
-        let mut notice = Notice { last: None };
-        assert!(notice.report(Blocked::Water));
-        notice.last = Some((Blocked::Water, 0.25));
-        assert!(!notice.report(Blocked::Water));
+        let mut notice = Notice {
+            next: None,
+            last: None,
+            left: 0.0,
+            good: false,
+            was_low: false,
+        };
+        assert!(notice.report(Blocked::Topsoil));
+        notice.last = Some((Blocked::Topsoil, 0.25));
+        assert!(!notice.report(Blocked::Topsoil));
         // Something else is news right away.
         assert!(notice.report(Blocked::RockNeedsShift));
         // So is trying again later.

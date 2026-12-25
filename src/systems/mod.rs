@@ -16,6 +16,7 @@
 
 pub mod effects;
 pub mod elevator;
+pub mod game;
 pub mod help;
 pub mod input;
 pub mod miner;

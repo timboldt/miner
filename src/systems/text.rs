@@ -15,9 +15,10 @@
 #![warn(clippy::all)]
 
 use crate::model::player::Player;
+use crate::model::rules::LOW_SUPPLIES;
 use crate::systems::sound::Muted;
 use bevy::{
-    color::palettes::css::{GOLD, ORANGE, SILVER},
+    color::palettes::css::{GOLD, ORANGE, SILVER, TOMATO},
     prelude::*,
 };
 
@@ -25,7 +26,10 @@ use bevy::{
 pub struct MoneyText;
 
 #[derive(Component)]
-pub struct EnergyText;
+pub struct CashText;
+
+#[derive(Component)]
+pub struct SuppliesText;
 
 #[derive(Component)]
 pub struct MutedText;
@@ -44,15 +48,17 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
         ..default()
     };
 
-    // A row along the top of the window: "Money: 1000  Energy: 100  ?: Help  Sound off"
+    // A row along the top of the window: "Bank: $1000  Cash: $0  Supplies: 500  ?: Help  Sound off"
     commands.spawn((
         Node {
             column_gap: px(16),
+            padding: UiRect::axes(px(12), px(4)),
             ..default()
         },
+        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.6)),
         children![
             (
-                Text::new("Money: "),
+                Text::new("Bank: "),
                 label_font.clone(),
                 children![(
                     TextSpan::default(),
@@ -62,13 +68,23 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                 )],
             ),
             (
-                Text::new("Energy: "),
+                Text::new("Cash: "),
+                label_font.clone(),
+                children![(
+                    TextSpan::default(),
+                    value_font.clone(),
+                    TextColor(GOLD.into()),
+                    CashText,
+                )],
+            ),
+            (
+                Text::new("Supplies: "),
                 label_font.clone(),
                 children![(
                     TextSpan::default(),
                     value_font,
                     TextColor(ORANGE.into()),
-                    EnergyText,
+                    SuppliesText,
                 )],
             ),
             (Text::new("?: Help"), label_font.clone()),
@@ -83,12 +99,26 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
     ));
 }
 
-pub fn update_money(player: Res<Player>, mut span: Single<&mut TextSpan, With<MoneyText>>) {
-    span.0 = player.money().to_string();
+pub fn update_money(
+    player: Res<Player>,
+    mut money: Single<&mut TextSpan, With<MoneyText>>,
+    mut cash: Single<&mut TextSpan, (With<CashText>, Without<MoneyText>)>,
+) {
+    money.0 = format!("${}", player.money());
+    cash.0 = format!("${}", player.cash());
 }
 
-pub fn update_energy(player: Res<Player>, mut span: Single<&mut TextSpan, With<EnergyText>>) {
-    span.0 = player.energy().to_string();
+pub fn update_supplies(
+    player: Res<Player>,
+    span: Single<(&mut TextSpan, &mut TextColor), With<SuppliesText>>,
+) {
+    let (mut span, mut color) = span.into_inner();
+    span.0 = player.supplies().to_string();
+    color.0 = if player.supplies() < LOW_SUPPLIES {
+        TOMATO.into()
+    } else {
+        ORANGE.into()
+    };
 }
 
 pub fn update_muted(muted: Res<Muted>, mut visibility: Single<&mut Visibility, With<MutedText>>) {

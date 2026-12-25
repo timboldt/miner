@@ -18,8 +18,9 @@
 
 use crate::model::elevator::Elevator;
 use crate::model::map::TileType;
+use crate::model::rules::Hazard;
 use crate::systems::input::LadderBuilt;
-use crate::systems::player::{Dug, Hazard};
+use crate::systems::player::{Dug, News};
 use bevy::{audio::Volume, prelude::*};
 
 /// Whether the player has turned the sound off.
@@ -55,17 +56,22 @@ impl Sounds {
     fn dig(&self, tile: TileType) -> &Clip {
         match tile {
             TileType::Rock { .. } => &self.rock,
-            TileType::Treasure { value: 0 } => &self.silver,
+            TileType::Water => &self.water,
+            TileType::Treasure { value: 0 | 2 } => &self.silver,
             TileType::Treasure { value: 1 } => &self.gold,
             TileType::Treasure { .. } => &self.gem,
             _ => &self.dirt,
         }
     }
 
-    fn hazard(&self, hazard: Hazard) -> &Clip {
-        match hazard {
-            Hazard::Flood => &self.water,
-            Hazard::CaveIn => &self.cave_in,
+    fn news(&self, news: News) -> Option<&Clip> {
+        match news {
+            News::Hazard(Hazard::Flood) => Some(&self.water),
+            News::Hazard(Hazard::CaveIn) => Some(&self.cave_in),
+            News::Deposited(_) => Some(&self.gold),
+            News::Bought(_) => Some(&self.silver),
+            // Digging it up made a sound already.
+            News::Found { .. } => None,
         }
     }
 }
@@ -130,13 +136,13 @@ pub fn play_effects(
     sounds: Res<Sounds>,
     muted: Res<Muted>,
     mut dug: MessageReader<Dug>,
-    mut hazards: MessageReader<Hazard>,
+    mut news: MessageReader<News>,
     mut built: MessageReader<LadderBuilt>,
 ) {
     let digs = dug.read().map(|dig| sounds.dig(dig.tile));
-    let hazards = hazards.read().map(|hazard| sounds.hazard(*hazard));
+    let news = news.read().filter_map(|news| sounds.news(*news));
     let ladders = built.read().map(|_| &sounds.hammer);
-    for clip in digs.chain(hazards).chain(ladders) {
+    for clip in digs.chain(news).chain(ladders) {
         play(&mut commands, clip, &muted);
     }
 }
@@ -181,14 +187,14 @@ mod tests {
 
     /// Runs `play_effects` once, and returns the volume and muting of the sounds that it starts.
     /// Each clip has a volume of its own here, to tell them apart.
-    fn play_all(muted: bool, tiles: &[TileType], hazards: &[Hazard]) -> Vec<(f32, bool)> {
+    fn play_all(muted: bool, tiles: &[TileType], news: &[News]) -> Vec<(f32, bool)> {
         let clip = |volume| Clip {
             source: Handle::default(),
             volume,
         };
         let mut app = App::new();
         app.add_message::<Dug>()
-            .add_message::<Hazard>()
+            .add_message::<News>()
             .add_message::<LadderBuilt>()
             .insert_resource(Muted(muted))
             .insert_resource(Sounds {
@@ -206,8 +212,8 @@ mod tests {
         for &tile in tiles {
             app.world_mut().write_message(Dug { x: 0, y: 0, tile });
         }
-        for &hazard in hazards {
-            app.world_mut().write_message(hazard);
+        for &news in news {
+            app.world_mut().write_message(news);
         }
         app.update();
         let mut played: Vec<_> = app
@@ -227,15 +233,20 @@ mod tests {
             TileType::Rock { hardness: 3 },
             TileType::Treasure { value: 0 },
             TileType::Treasure { value: 1 },
-            TileType::Treasure { value: 2 },
+            TileType::Treasure { value: 3 },
+            TileType::Water,
         ];
         let volumes: Vec<_> = play_all(false, &tiles, &[]).iter().map(|s| s.0).collect();
-        assert_eq!(vec![1.0, 2.0, 3.0, 4.0, 5.0], volumes);
+        assert_eq!(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], volumes);
     }
 
     #[test]
     fn hazards_play_on_top_of_digging() {
-        let played = play_all(false, &[TileType::Dirt], &[Hazard::Flood, Hazard::CaveIn]);
+        let played = play_all(
+            false,
+            &[TileType::Dirt],
+            &[News::Hazard(Hazard::Flood), News::Hazard(Hazard::CaveIn)],
+        );
         assert_eq!(vec![(1.0, false), (6.0, false), (7.0, false)], played);
     }
 

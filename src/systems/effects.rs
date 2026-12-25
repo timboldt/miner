@@ -82,8 +82,10 @@ pub fn break_tiles(mut commands: Commands, mut dug: MessageReader<Dug>, tileset:
 fn debris(tile: TileType) -> (usize, [Color; 3]) {
     let (count, colors) = match tile {
         TileType::Rock { .. } => (14, [0x8a8578, 0x5f5b52, 0xaaa595]),
+        TileType::Water => (16, [0x3a8ee6, 0x8cc4ff, 0x1f63b8]),
         TileType::Treasure { value: 0 } => (18, [0xd3dde5, 0xf7fbff, 0x7c8a99]),
         TileType::Treasure { value: 1 } => (18, [0xffdc4a, 0xfff6ad, 0xc98a12]),
+        TileType::Treasure { value: 2 } => (18, [0x7cc3cc, 0xc2f0f2, 0x3f7f8c]),
         TileType::Treasure { .. } => (18, [0xff7fb2, 0xffc9de, 0xc22c74]),
         _ => (12, [0xb5803f, 0x8f6229, 0xd0a05c]),
     };

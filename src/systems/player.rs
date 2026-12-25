@@ -18,7 +18,10 @@ use crate::constants::*;
 use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
+use crate::model::rules::{self, Find, Hazard};
+use crate::systems::game::Outcome;
 use bevy::prelude::*;
+use rand::random_range;
 
 /// The player broke into a tile, whatever turned out to be in there.
 #[derive(Message)]
@@ -29,30 +32,37 @@ pub struct Dug {
     pub tile: TileType,
 }
 
-/// Digging set off something nasty.
+/// Something happened that the player should hear about.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hazard {
-    Flood,
-    CaveIn,
+pub enum News {
+    Found { value: u8, price: i32 },
+    Hazard(Hazard),
+    Deposited(i32),
+    Bought(i32),
 }
 
 /// The player tried to do something, and couldn't.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blocked {
-    NoEnergy,
+    NoSupplies,
     RockNeedsShift,
-    RockNeedsEnergy,
+    RockNeedsSupplies,
+    WaterNeedsShift,
+    WaterNeedsSupplies,
     ClimbNeedsLadder,
-    Grass,
-    Water,
+    Topsoil,
+    NothingToDeposit,
+    NothingToBuy,
+    NoMoney,
 }
 
 pub fn move_player(
     mut player: ResMut<Player>,
     mut map: ResMut<Map>,
+    mut outcome: ResMut<Outcome>,
     elev: Res<Elevator>,
     mut dug: MessageWriter<Dug>,
-    mut hazards: MessageWriter<Hazard>,
+    mut news: MessageWriter<News>,
     mut blocked: MessageWriter<Blocked>,
 ) {
     let depth = elev.depth();
@@ -70,101 +80,79 @@ pub fn move_player(
     }
 
     // Change the target tile, if needed.
-    let tile = map.tile(player.target_x, player.target_y);
-    let dig = Dug {
-        x: player.target_x,
-        y: player.target_y,
-        tile,
-    };
+    let (x, y) = (player.target_x, player.target_y);
+    let tile = map.tile(x, y);
+    let dig = Dug { x, y, tile };
     match tile {
         TileType::Dirt => {
-            if player.use_energy(1) {
-                dug.write(dig);
-                match rand::random_range(0..50) {
-                    0..=9 => {
-                        // Rock.
-                        map.set_tile(
-                            player.target_x,
-                            player.target_y,
-                            TileType::Rock {
-                                hardness: ((rand::random_range(0..50) + player.target_y) / 25)
-                                    as u8,
-                            },
-                        );
-                    }
-                    10..=12 => {
-                        // Treasure.
-                        map.set_tile(
-                            player.target_x,
-                            player.target_y,
-                            TileType::Treasure {
-                                value: ((rand::random_range(0..50) + player.target_y) / 35) as u8,
-                            },
-                        );
-                    }
-                    20 => {
-                        // Flooding.
-                        hazards.write(Hazard::Flood);
-                        for x in (player.target_x - 5)..=(player.target_x + 5) {
-                            for y in (player.target_y - 5)..=(player.target_y + 5) {
-                                if rand::random_range(0..100) < 10
-                                    && (map.tile(x, y) == TileType::Empty
-                                        || map.tile(x, y) == TileType::Dirt)
-                                    && !(x == player.x && y == player.y)
-                                    && x < ELEVATOR_SHAFT_X
-                                {
-                                    map.set_tile(x, y, TileType::Water);
-                                }
-                            }
-                        }
-                    }
-                    21 => {
-                        // Cave-in.
-                        hazards.write(Hazard::CaveIn);
-                        for x in (player.target_x - 5)..=(player.target_x + 5) {
-                            for y in (player.target_y - 5)..=(player.target_y + 5) {
-                                if rand::random_range(0..100) < 50
-                                    && (map.tile(x, y) == TileType::Empty
-                                        || map.tile(x, y) == TileType::Ladder)
-                                    && !(x == player.x && y == player.y)
-                                    && x < ELEVATOR_SHAFT_X
-                                {
-                                    map.set_tile(x, y, TileType::Dirt);
-                                }
-                            }
-                        }
-                    }
-                    _ => map.set_tile(player.target_x, player.target_y, TileType::Empty),
-                }
+            // It has to be enough for the worst case.
+            if player.supplies() < rules::DIRT_COST {
+                blocked.write(Blocked::NoSupplies);
             } else {
-                blocked.write(Blocked::NoEnergy);
+                dug.write(dig);
+                dig_dirt(&mut player, &mut map, &mut news);
             }
         }
         TileType::Rock { hardness } => {
             if !player.rock_hammer {
                 blocked.write(Blocked::RockNeedsShift);
-            } else if !player.use_energy(3 << hardness) {
-                blocked.write(Blocked::RockNeedsEnergy);
+            } else if !player.use_supplies(rules::rock_cost(hardness)) {
+                blocked.write(Blocked::RockNeedsSupplies);
             } else {
                 dug.write(dig);
-                map.set_tile(player.target_x, player.target_y, TileType::Empty);
-                player.x = player.target_x;
-                player.y = player.target_y;
+                map.set_tile(x, y, TileType::Empty);
+            }
+        }
+        TileType::Water => {
+            if !player.rock_hammer {
+                blocked.write(Blocked::WaterNeedsShift);
+            } else if !player.use_supplies(rules::WATER_COST) {
+                blocked.write(Blocked::WaterNeedsSupplies);
+            } else {
+                dug.write(dig);
+                map.set_tile(x, y, TileType::Empty);
             }
         }
         TileType::Treasure { value } => {
-            // Collect the treasure.
+            let price = rules::treasure_price(
+                value,
+                random_range(0..rules::AMOUNT_ROLLS),
+                random_range(0..rules::AMOUNT_ROLLS),
+            );
+            player.receive_cash(price);
             dug.write(dig);
-            player.receive_money((1 << value) * TREASURE_BASE_VALUE);
-            map.set_tile(player.target_x, player.target_y, TileType::Empty);
-            player.x = player.target_x;
-            player.y = player.target_y;
+            news.write(News::Found { value, price });
+            map.set_tile(x, y, TileType::Empty);
         }
-        TileType::Grass => {
-            blocked.write(Blocked::Grass);
+        TileType::Grass | TileType::Topsoil => {
+            blocked.write(Blocked::Topsoil);
         }
-        TileType::Water => {
-            blocked.write(Blocked::Water);
+        TileType::Bank => {
+            match player.deposit() {
+                0 => {
+                    blocked.write(Blocked::NothingToDeposit);
+                }
+                amount => {
+                    news.write(News::Deposited(amount));
+                }
+            }
+            if player.money() > rules::WINNING_MONEY {
+                *outcome = Outcome::Won;
+            }
+        }
+        TileType::Store => {
+            if player.supplies() == rules::MAX_SUPPLIES {
+                blocked.write(Blocked::NothingToBuy);
+            } else {
+                match player.buy_supplies() {
+                    0 => {
+                        blocked.write(Blocked::NoMoney);
+                    }
+                    amount => {
+                        news.write(News::Bought(amount));
+                    }
+                }
+            }
         }
         _ => {}
     }
@@ -181,22 +169,82 @@ pub fn move_player(
     }
 
     // Move towards target, if possible.
-    match map.tile(player.target_x, player.target_y) {
-        TileType::Empty | TileType::Ladder | TileType::Sky => {
-            // Allow the move.
-            player.x = player.target_x;
-            player.y = player.target_y;
+    let (x, y) = match map.tile(player.target_x, player.target_y) {
+        TileType::Empty | TileType::Ladder | TileType::Sky => (player.target_x, player.target_y),
+        // If we haven't moved there yet, we aren't going to.
+        _ => (player.x, player.y),
+    };
+    player.move_to(x, y);
+}
+
+/// Digs up the dirt at the target. All sorts of things can be in there.
+fn dig_dirt(player: &mut Player, map: &mut Map, news: &mut MessageWriter<News>) {
+    let (x, y) = (player.target_x, player.target_y);
+    let find = rules::find(random_range(0..rules::FIND_ROLLS));
+    player.use_supplies(if find == Find::Rock {
+        rules::HIT_ROCK_COST
+    } else {
+        rules::DIRT_COST
+    });
+    map.set_tile(
+        x,
+        y,
+        match find {
+            Find::Rock => TileType::Rock {
+                hardness: rules::rock(random_range(0..rules::ROCK_ROLLS), player.y),
+            },
+            Find::Treasure => TileType::Treasure {
+                value: rules::treasure(
+                    random_range(0..rules::TREASURE_ROLLS),
+                    player.y,
+                    rand::random(),
+                    rand::random(),
+                ),
+            },
+            Find::Nothing | Find::Hazard => TileType::Empty,
+        },
+    );
+    if find == Find::Hazard
+        && let Some(hazard) = rules::hazard(random_range(0..rules::HAZARD_ROLLS), player.y)
+    {
+        match hazard {
+            Hazard::Flood => flood(map, player),
+            Hazard::CaveIn => cave_in(map, player),
         }
-        _ => {
-            // If we haven't moved there yet, we aren't going to.
-            player.target_x = player.x;
-            player.target_y = player.y;
+        news.write(News::Hazard(hazard));
+    }
+}
+
+/// Fills every tunnel at the player's level and below, except for the elevator shaft. Ladders
+/// keep the water out.
+fn flood(map: &mut Map, player: &Player) {
+    // Digging sideways, the player escapes into the hole. Digging down, the hole fills up.
+    let dry = if player.target_y == player.y {
+        (player.target_x, player.target_y)
+    } else {
+        (player.x, player.y)
+    };
+    for y in player.y..MAP_HEIGHT {
+        for x in 0..ELEVATOR_SHAFT_X {
+            if map.tile(x, y) == TileType::Empty && (x, y) != dry {
+                map.set_tile(x, y, TileType::Water);
+            }
         }
     }
+}
 
-    // Cash in and recharge.
-    if player.x == MAP_WIDTH - 9 && player.y == SKY_HEIGHT {
-        player.refill_energy();
+/// Drops dirt all around, on top of anything: tunnels, ladders, rocks and even treasure.
+fn cave_in(map: &mut Map, player: &Player) {
+    let reach = rules::CAVE_IN_REACH;
+    for _ in 0..rules::CAVE_IN_LOADS {
+        let x = player.target_x + random_range(-reach..=reach);
+        let y = player.target_y + random_range(-reach..=reach);
+        if (1..ELEVATOR_SHAFT_X).contains(&x)
+            && (GRASS_LEVEL + 2..MAP_HEIGHT - 1).contains(&y)
+            && (x, y) != (player.x, player.y)
+        {
+            map.set_tile(x, y, TileType::Dirt);
+        }
     }
 }
 
@@ -204,75 +252,196 @@ pub fn move_player(
 mod tests {
     use super::*;
 
-    /// Has the player try to move from (5, 10), which is a hole with dirt below it, in a map where
-    /// the target tile is as given. Returns the complaints.
-    fn try_move(dx: i32, dy: i32, tile: TileType, energy: i32, shift: bool) -> Vec<Blocked> {
-        let mut map = Map::new(MAP_WIDTH as usize, MAP_HEIGHT as usize);
-        map.set_tile(5, 10, TileType::Empty);
-        map.set_tile(5 + dx, 10 + dy, tile);
-        let mut player = Player::new(5, 10);
-        player.use_energy(player.energy() - energy);
-        player.target_x += dx;
-        player.target_y += dy;
-        player.rock_hammer = shift;
+    struct Game(App);
 
-        let mut app = App::new();
-        app.add_message::<Dug>()
-            .add_message::<Hazard>()
-            .add_message::<Blocked>()
-            .insert_resource(map)
-            .insert_resource(player)
-            .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
-            .add_systems(Update, move_player);
-        // The second time around, there is nothing new to complain about.
-        app.update();
-        app.update();
-        app.world_mut()
-            .resource_mut::<Messages<Blocked>>()
-            .drain()
-            .collect()
+    impl Game {
+        /// Starts at (5, 20), which is a hole with dirt all around.
+        fn new() -> Self {
+            Self::at(5, 20)
+        }
+
+        fn at(x: i32, y: i32) -> Self {
+            let mut map = Map::new();
+            if y > SKY_HEIGHT {
+                map.set_tile(x, y, TileType::Empty);
+            }
+            let mut app = App::new();
+            app.add_message::<Dug>()
+                .add_message::<News>()
+                .add_message::<Blocked>()
+                .insert_resource(map)
+                .insert_resource(Outcome::Playing)
+                .insert_resource(Player::new(x, y))
+                .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
+                .add_systems(Update, move_player);
+            Game(app)
+        }
+
+        fn player(&mut self) -> Mut<'_, Player> {
+            self.0.world_mut().resource_mut::<Player>()
+        }
+
+        fn map(&mut self) -> Mut<'_, Map> {
+            self.0.world_mut().resource_mut::<Map>()
+        }
+
+        fn set(mut self, dx: i32, dy: i32, tile: TileType) -> Self {
+            let (x, y) = (self.player().x + dx, self.player().y + dy);
+            self.map().set_tile(x, y, tile);
+            self
+        }
+
+        fn supplies(mut self, supplies: i32) -> Self {
+            let mut player = self.player();
+            let used = player.supplies() - supplies;
+            player.use_supplies(used);
+            self
+        }
+
+        /// Tries to move, and returns the complaints.
+        fn go(&mut self, dx: i32, dy: i32, shift: bool) -> Vec<Blocked> {
+            let mut player = self.player();
+            player.target_x += dx;
+            player.target_y += dy;
+            player.rock_hammer = shift;
+            // The second time around, there is nothing new to complain about.
+            self.0.update();
+            self.0.update();
+            self.0
+                .world_mut()
+                .resource_mut::<Messages<Blocked>>()
+                .drain()
+                .collect()
+        }
+
+        fn position(&mut self) -> (i32, i32) {
+            (self.player().x, self.player().y)
+        }
     }
+
+    const LIMESTONE: TileType = TileType::Rock { hardness: 1 };
 
     #[test]
     fn says_why_not() {
-        let rock = TileType::Rock { hardness: 1 };
-        assert_eq!(
-            vec![Blocked::NoEnergy],
-            try_move(1, 0, TileType::Dirt, 0, false)
-        );
-        assert_eq!(
-            vec![Blocked::RockNeedsShift],
-            try_move(1, 0, rock, 100, false)
-        );
-        assert_eq!(
-            vec![Blocked::RockNeedsEnergy],
-            try_move(1, 0, rock, 5, true)
-        );
-        assert_eq!(
-            vec![Blocked::Water],
-            try_move(1, 0, TileType::Water, 100, false)
-        );
-        assert_eq!(
-            vec![Blocked::Grass],
-            try_move(0, -1, TileType::Grass, 100, false)
-        );
-        assert_eq!(
-            vec![Blocked::ClimbNeedsLadder],
-            try_move(0, -1, TileType::Empty, 100, false)
-        );
+        use Blocked::*;
+        use TileType::*;
+        for (dx, dy, tile, supplies, shift, expected) in [
+            (1, 0, Dirt, 3, false, NoSupplies),
+            (1, 0, LIMESTONE, 500, false, RockNeedsShift),
+            (1, 0, LIMESTONE, 14, true, RockNeedsSupplies),
+            (1, 0, Water, 500, false, WaterNeedsShift),
+            (1, 0, Water, 29, true, WaterNeedsSupplies),
+            (0, -1, TileType::Topsoil, 500, false, Blocked::Topsoil),
+            (0, -1, Empty, 500, false, ClimbNeedsLadder),
+        ] {
+            let mut game = Game::new().set(dx, dy, tile).supplies(supplies);
+            assert_eq!(vec![expected], game.go(dx, dy, shift));
+            assert_eq!((5, 20), game.position());
+            assert_eq!(supplies, game.player().supplies());
+        }
     }
 
     #[test]
-    fn no_complaints_when_it_works() {
-        let rock = TileType::Rock { hardness: 1 };
-        for (dx, dy, tile, shift) in [
-            (1, 0, TileType::Dirt, false),
-            (0, -1, TileType::Dirt, false),
-            (1, 0, rock, true),
-            (1, 0, TileType::Ladder, false),
-            (1, 0, TileType::Treasure { value: 1 }, false),
+    fn breaking_through_costs_supplies() {
+        for (tile, cost) in [
+            (LIMESTONE, 15),
+            (TileType::Water, 30),
+            (TileType::Ladder, 0),
+            (TileType::Treasure { value: 1 }, 0),
         ] {
-            assert!(try_move(dx, dy, tile, 100, shift).is_empty(), "{tile:?}");
+            let mut game = Game::new().set(1, 0, tile);
+            assert!(game.go(1, 0, true).is_empty());
+            assert_eq!((6, 20), game.position());
+            assert_eq!(500 - cost, game.player().supplies());
+        }
+    }
+
+    #[test]
+    fn dirt_costs_one_or_four() {
+        for _ in 0..200 {
+            let mut game = Game::new();
+            assert!(game.go(1, 0, false).is_empty());
+            let rock = matches!(game.map().tile(6, 20), TileType::Rock { .. });
+            let cost = if rock { 1 } else { 4 };
+            assert_eq!(500 - cost, game.player().supplies());
+        }
+    }
+
+    #[test]
+    fn treasure_overhead_does_not_lift_you() {
+        let mut game = Game::new().set(0, -1, TileType::Treasure { value: 0 });
+        assert!(game.go(0, -1, false).is_empty());
+        assert_eq!((5, 20), game.position());
+        assert!(game.player().cash() > 0);
+        assert_eq!(TileType::Empty, game.map().tile(5, 19));
+    }
+
+    #[test]
+    fn bank_takes_cash_and_is_solid() {
+        let mut game = Game::at(39, SKY_HEIGHT);
+        assert_eq!(vec![Blocked::NothingToDeposit], game.go(1, 0, false));
+        game.player().receive_cash(4000);
+        assert!(game.go(1, 0, false).is_empty());
+        assert_eq!((39, SKY_HEIGHT), game.position());
+        assert_eq!(5000, game.player().money());
+        // It takes more than that.
+        assert_eq!(Outcome::Playing, *game.0.world().resource::<Outcome>());
+        game.player().receive_cash(1);
+        game.go(1, 0, false);
+        assert_eq!(Outcome::Won, *game.0.world().resource::<Outcome>());
+    }
+
+    #[test]
+    fn store_sells_supplies() {
+        let mut game = Game::at(29, SKY_HEIGHT);
+        assert_eq!(vec![Blocked::NothingToBuy], game.go(-1, 0, false));
+        game = game.supplies(100);
+        assert!(game.go(-1, 0, false).is_empty());
+        assert_eq!((29, SKY_HEIGHT), game.position());
+        assert_eq!(
+            (600, 500),
+            (game.player().money(), game.player().supplies())
+        );
+        game = game.supplies(0);
+        game.go(-1, 0, false);
+        game = game.supplies(0);
+        game.go(-1, 0, false);
+        game = game.supplies(0);
+        assert_eq!(vec![Blocked::NoMoney], game.go(-1, 0, false));
+    }
+
+    #[test]
+    fn flood_fills_everything_below() {
+        let mut map = Map::new();
+        for (x, y) in [(5, 20), (6, 20), (9, 19), (20, 20), (30, 40)] {
+            map.set_tile(x, y, TileType::Empty);
+        }
+        map.set_tile(7, 30, TileType::Ladder);
+        let mut player = Player::new(5, 20);
+        player.target_x = 6;
+        flood(&mut map, &player);
+        assert_eq!(TileType::Empty, map.tile(6, 20));
+        assert_eq!(TileType::Empty, map.tile(9, 19));
+        assert_eq!(TileType::Water, map.tile(20, 20));
+        assert_eq!(TileType::Water, map.tile(30, 40));
+        assert_eq!(TileType::Ladder, map.tile(7, 30));
+        assert_eq!(TileType::Empty, map.tile(ELEVATOR_SHAFT_X, 40));
+    }
+
+    #[test]
+    fn cave_in_stays_underground() {
+        // Next to the shaft, right below the topsoil, and in the bottom corner.
+        for (x, y) in [(46, 6), (1, 48)] {
+            for _ in 0..200 {
+                let mut map = Map::new();
+                map.set_tile(x, y, TileType::Empty);
+                cave_in(&mut map, &Player::new(x, y));
+                assert_eq!(TileType::Empty, map.tile(x, y));
+                assert_eq!(TileType::Topsoil, map.tile(x, 5));
+                assert_eq!(TileType::Empty, map.tile(ELEVATOR_SHAFT_X, y));
+                assert_eq!(TileType::Border, map.tile(x, MAP_HEIGHT - 1));
+                assert_eq!(TileType::Border, map.tile(0, y));
+            }
         }
     }
 }

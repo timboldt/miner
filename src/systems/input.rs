@@ -18,6 +18,7 @@ use crate::constants::*;
 use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
+use crate::model::rules::LADDER_COST;
 use crate::systems::miner::Miner;
 use crate::systems::player::Blocked;
 use bevy::prelude::*;
@@ -37,7 +38,7 @@ const ARROWS: [KeyCode; 4] = [
 const HOLD_SECONDS: f32 = 0.25;
 /// Just faster than the miner is drawn walking, so that it looks smooth.
 const WALK_SECONDS: f32 = 0.14;
-/// Slower, to leave time to let go before wasting energy.
+/// Slower, to leave time to let go before wasting supplies.
 const DIG_SECONDS: f32 = 0.25;
 
 /// Repeats the most recent arrow key for as long as it is held down.
@@ -123,19 +124,6 @@ pub fn player_input(
         held.wait = held.wait.max(DIG_SECONDS);
     }
 
-    if keyboard_input.just_pressed(KeyCode::KeyR)
-        && player.x < ELEVATOR_SHAFT_X
-        && player.y > GRASS_LEVEL
-    {
-        // Rescue!
-        player.pay_money(250);
-        player.x = ELEVATOR_SHAFT_X;
-        player.y = SKY_HEIGHT + depth;
-        player.target_x = player.x;
-        player.target_y = player.y;
-        elev.set_target_depth(0);
-    }
-
     player.rock_hammer =
         keyboard_input.pressed(KeyCode::ShiftLeft) || keyboard_input.pressed(KeyCode::ShiftRight);
 }
@@ -151,11 +139,11 @@ pub fn build_ladder(
         && player.x < ELEVATOR_SHAFT_X
         && map.tile(player.x, player.y) == TileType::Empty
     {
-        if player.use_energy(5) {
+        if player.use_supplies(LADDER_COST) {
             map.set_tile(player.x, player.y, TileType::Ladder);
             built.write(LadderBuilt);
         } else {
-            blocked.write(Blocked::NoEnergy);
+            blocked.write(Blocked::NoSupplies);
         }
     }
 }

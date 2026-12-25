@@ -14,13 +14,8 @@
 
 #![warn(clippy::all)]
 
+use crate::model::rules::*;
 use bevy::prelude::Resource;
-
-const INITIAL_MONEY: i32 = 1000;
-
-const MAX_ENERGY: i32 = 100;
-const INTIAL_ENERGY: i32 = MAX_ENERGY;
-const ENERGY_COST: i32 = 10;
 
 #[derive(Resource)]
 pub struct Player {
@@ -29,8 +24,11 @@ pub struct Player {
     pub target_x: i32,
     pub target_y: i32,
     pub rock_hammer: bool,
+    /// In the bank.
     money: i32,
-    energy: i32,
+    /// From treasure that hasn't been taken to the bank yet.
+    cash: i32,
+    supplies: i32,
 }
 
 impl Player {
@@ -41,8 +39,9 @@ impl Player {
             target_x: x,
             target_y: y,
             rock_hammer: false,
-            money: INITIAL_MONEY,
-            energy: INTIAL_ENERGY,
+            money: STARTING_MONEY,
+            cash: 0,
+            supplies: MAX_SUPPLIES,
         }
     }
 
@@ -50,32 +49,56 @@ impl Player {
         self.money
     }
 
-    pub fn receive_money(&mut self, m: i32) {
-        self.money += m;
+    pub fn cash(&self) -> i32 {
+        self.cash
     }
 
-    pub fn pay_money(&mut self, m: i32) {
-        self.money -= m;
+    pub fn supplies(&self) -> i32 {
+        self.supplies
     }
 
-    pub fn energy(&self) -> i32 {
-        self.energy
+    pub fn move_to(&mut self, x: i32, y: i32) {
+        (self.x, self.y) = (x, y);
+        (self.target_x, self.target_y) = (x, y);
     }
 
-    pub fn refill_energy(&mut self) {
-        // TODO: This could be done smarter.
-        while self.energy < MAX_ENERGY && self.money >= ENERGY_COST {
-            self.energy += 1;
-            self.money -= ENERGY_COST;
-        }
+    pub fn receive_cash(&mut self, amount: i32) {
+        self.cash += amount;
     }
 
-    pub fn use_energy(&mut self, e: i32) -> bool {
-        let ok = self.energy >= e;
+    /// Takes all of the cash to the bank, and returns how much it was.
+    pub fn deposit(&mut self) -> i32 {
+        let amount = self.cash;
+        self.money += amount;
+        self.cash = 0;
+        amount
+    }
+
+    /// Fills up on supplies, as far as the money in the bank goes. Returns the price.
+    pub fn buy_supplies(&mut self) -> i32 {
+        let amount = (MAX_SUPPLIES - self.supplies).min(self.money);
+        self.supplies += amount;
+        self.money -= amount;
+        amount
+    }
+
+    /// Uses up some supplies, or returns false if there aren't enough.
+    pub fn use_supplies(&mut self, amount: i32) -> bool {
+        let ok = self.supplies >= amount;
         if ok {
-            self.energy -= e;
+            self.supplies -= amount;
         }
         ok
+    }
+
+    pub fn can_afford_rescue(&self) -> bool {
+        self.money + self.cash >= RESCUE_PRICE
+    }
+
+    /// Pays for a rescue, using cash as well. Only call this if we can afford it.
+    pub fn pay_for_rescue(&mut self) {
+        self.deposit();
+        self.money -= RESCUE_PRICE;
     }
 }
 
@@ -86,67 +109,58 @@ mod tests {
     #[test]
     fn init_works() {
         let p = Player::new(3, 4);
-        assert_eq!(3, p.x);
-        assert_eq!(4, p.y);
-        assert_eq!(1000, p.money());
-        assert_eq!(100, p.energy());
+        assert_eq!((3, 4), (p.x, p.y));
+        assert_eq!((1000, 0, 500), (p.money(), p.cash(), p.supplies()));
     }
 
     #[test]
-    fn money_works() {
+    fn cash_goes_to_the_bank() {
         let mut p = Player::new(0, 0);
+        p.receive_cash(40);
+        p.receive_cash(2);
+        assert_eq!((1000, 42), (p.money(), p.cash()));
+        assert_eq!(42, p.deposit());
+        assert_eq!((1042, 0), (p.money(), p.cash()));
+        assert_eq!(0, p.deposit());
+    }
 
-        let m1 = p.money();
-        p.receive_money(42);
-        let m2 = p.money();
-        assert_eq!(m1 + 42, m2);
+    #[test]
+    fn supplies_run_out() {
+        let mut p = Player::new(0, 0);
+        assert!(p.use_supplies(497));
+        assert!(!p.use_supplies(4));
+        assert_eq!(3, p.supplies());
+        assert!(p.use_supplies(3));
+        assert_eq!(0, p.supplies());
+    }
 
-        p.pay_money(p.money());
+    #[test]
+    fn supplies_cost_money() {
+        let mut p = Player::new(0, 0);
+        assert_eq!(0, p.buy_supplies());
+        p.use_supplies(500);
+        p.receive_cash(1000);
+        // Cash is no good at the store.
+        assert_eq!(500, p.buy_supplies());
+        assert_eq!((500, 500), (p.money(), p.supplies()));
+        p.use_supplies(400);
+        p.buy_supplies();
+        p.use_supplies(400);
+        assert_eq!(100, p.buy_supplies());
+        assert_eq!((0, 200), (p.money(), p.supplies()));
+    }
+
+    #[test]
+    fn rescue_takes_cash_too() {
+        let mut p = Player::new(0, 0);
+        p.pay_for_rescue();
+        p.pay_for_rescue();
         assert_eq!(0, p.money());
-
-        p.pay_money(1);
-        assert_eq!(-1, p.money());
-    }
-
-    #[test]
-    fn energy_works() {
-        let mut p = Player::new(0, 0);
-        p.receive_money(100000);
-
-        p.refill_energy();
-        assert_eq!(MAX_ENERGY, p.energy());
-
-        assert!(p.use_energy(p.energy() / 2));
-        assert_eq!(MAX_ENERGY / 2, p.energy());
-
-        p.refill_energy();
-        assert_eq!(MAX_ENERGY, p.energy());
-
-        assert!(p.use_energy(MAX_ENERGY / 2));
-        assert_eq!(MAX_ENERGY / 2, p.energy());
-
-        assert!(p.use_energy(MAX_ENERGY / 2));
-        assert_eq!(0, p.energy());
-
-        assert!(!p.use_energy(1));
-        assert_eq!(0, p.energy());
-    }
-
-    #[test]
-    fn energy_costs_money() {
-        let mut p = Player::new(0, 0);
-
-        let m1 = p.money();
-        assert!(p.use_energy(p.energy()));
-        assert_eq!(m1, p.money());
-        p.refill_energy();
-        assert_eq!(m1 - p.energy() * ENERGY_COST, p.money());
-
-        p.pay_money(p.money());
-        assert!(p.use_energy(p.energy()));
-        p.receive_money(2 * ENERGY_COST);
-        p.refill_energy();
-        assert_eq!(2, p.energy());
-        assert_eq!(0, p.money());
+        p.receive_cash(499);
+        assert!(!p.can_afford_rescue());
+        p.receive_cash(11);
+        assert!(p.can_afford_rescue());
+        p.pay_for_rescue();
+        assert_eq!((10, 0), (p.money(), p.cash()));
     }
 }
