@@ -6,3 +6,5 @@ https://opengameart.org/content/elevatordoor
 
 Creative Commons CCO 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
+
+hammer.wav and clunk.wav are made by scripts/make-sounds.py.
