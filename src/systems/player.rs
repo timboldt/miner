@@ -20,7 +20,21 @@ use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
 use bevy::prelude::*;
 
-pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<Elevator>) {
+/// The player broke into a tile, whatever turned out to be in there.
+#[derive(Message)]
+pub struct Dug {
+    pub x: i32,
+    pub y: i32,
+    /// What the tile was before.
+    pub tile: TileType,
+}
+
+pub fn move_player(
+    mut player: ResMut<Player>,
+    mut map: ResMut<Map>,
+    elev: Res<Elevator>,
+    mut dug: MessageWriter<Dug>,
+) {
     let depth = elev.depth();
     let player_in_elevator = player.x == ELEVATOR_SHAFT_X && (player.y - SKY_HEIGHT) == depth;
 
@@ -36,9 +50,16 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
     }
 
     // Change the target tile, if needed.
-    match map.tile(player.target_x, player.target_y) {
+    let tile = map.tile(player.target_x, player.target_y);
+    let dig = Dug {
+        x: player.target_x,
+        y: player.target_y,
+        tile,
+    };
+    match tile {
         TileType::Dirt => {
             if player.use_energy(1) {
+                dug.write(dig);
                 match rand::random_range(0..50) {
                     0..=9 => {
                         // Rock.
@@ -97,6 +118,7 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
         }
         TileType::Rock { hardness } => {
             if player.rock_hammer && player.use_energy(3 << hardness) {
+                dug.write(dig);
                 map.set_tile(player.target_x, player.target_y, TileType::Empty);
                 player.x = player.target_x;
                 player.y = player.target_y;
@@ -104,6 +126,7 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
         }
         TileType::Treasure { value } => {
             // Collect the treasure.
+            dug.write(dig);
             player.receive_money((1 << value) * TREASURE_BASE_VALUE);
             map.set_tile(player.target_x, player.target_y, TileType::Empty);
             player.x = player.target_x;

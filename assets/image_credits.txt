@@ -6,3 +6,7 @@ https://opengameart.org/users/owlishmedia
 
 Creative Commons CCO 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
+
+All of the tileset except for the dirt, grass and harder rocks, and all of the
+other pictures except for the screenshot, are drawn by scripts/make-art.py. The
+water and the softest rock are based on the original tiles.

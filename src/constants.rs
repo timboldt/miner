@@ -25,8 +25,18 @@ pub const ELEVATOR_SHAFT_X: i32 = MAP_WIDTH - 3;
 pub const SKY_HEIGHT: i32 = 3;
 pub const GRASS_LEVEL: i32 = SKY_HEIGHT + 1;
 
-pub const PLAYER_LAYER: i32 = 1;
+/// Tilemap layer for the parts of the elevator that don't move.
 pub const ELEVATOR_LAYER: i32 = 2;
+
+// Sprites, from back to front. The tilemap is at zero.
+pub const SKY_Z: f32 = -2.0;
+pub const CLOUD_Z: f32 = -1.0;
+pub const BREAKING_TILE_Z: f32 = 1.0;
+pub const ELEVATOR_BACK_Z: f32 = 1.5;
+pub const PLAYER_Z: f32 = 2.0;
+pub const CABLE_Z: f32 = 3.0;
+pub const ELEVATOR_Z: f32 = 4.0;
+pub const DEBRIS_Z: f32 = 5.0;
 
 pub const TREASURE_BASE_VALUE: i32 = 200;
 
@@ -37,12 +47,12 @@ pub enum SpriteIndex {
     Stone0 = 2,
 
     Grass = 6,
-    Water,
-    Border,
+    Border = 8,
     Sky,
 
-    Person = 10,
-    Ladder,
+    Ladder = 11,
+    Cracks,
+    Water0 = 13,
 
     Treasure0 = 17,
 
@@ -51,9 +61,8 @@ pub enum SpriteIndex {
     BankBottomLeft = 33,
     BankBottomRight,
 
-    Elevator = 30,
-    ElevatorHook = 20,
-    ElevatorTowerTop = 21,
-    ElevatorTowerBottom = 31,
-    ElevatorCable = 32,
+    TowerTopLeft = 20,
+    TowerTopRight,
+    TowerBottomLeft = 30,
+    TowerBottomRight,
 }
