@@ -32,7 +32,7 @@ You are a 19th-century miner. Bank more than $5,000, and you retire in style.
 | Bailing out water | 30 |
 | Ladder | 8 |
 
-The mine, the prices and the odds are the ones from 1986, at skill level 4 of 8. The original [mine](assets/original_mine.txt) and [pictures](assets/original_shapes.txt) were recovered from the floppy disk. Back then, the miner had a laser and ran on energy.
+The mine, the prices and the odds are the ones from 1986, at skill level 4 of 8, except that gems are a little easier to find. There is a vault at the bottom of the mine that is worth breaking into. The original [mine](assets/original_mine.txt) and [pictures](assets/original_shapes.txt) were recovered from the floppy disk. Back then, the miner had a laser and ran on energy.
 
 Player controls:
 

@@ -198,7 +198,6 @@ fn dig_dirt(player: &mut Player, map: &mut Map, news: &mut MessageWriter<News>) 
                     random_range(0..rules::TREASURE_ROLLS),
                     player.y,
                     rand::random(),
-                    rand::random(),
                 ),
             },
             Find::Nothing | Find::Hazard => TileType::Empty,

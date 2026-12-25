@@ -14,7 +14,8 @@
 
 #![warn(clippy::all)]
 
-//! Prices and odds. These are from the 1986 game: see assets/original_miner.txt.
+//! Prices and odds. These are from the 1986 game, except that there are more gems: see
+//! assets/original_miner.txt.
 //!
 //! Anything random is a function of a roll of the dice, so that it can be tested.
 
@@ -74,16 +75,13 @@ pub fn rock(roll: i32, y: i32) -> u8 {
 }
 
 pub const TREASURE_ROLLS: i32 = 200;
-/// Silver, gold, platinum or gems, as 0 to 3. The flips turn some of the best into second best.
-pub fn treasure(roll: i32, y: i32, flip1: bool, flip2: bool) -> u8 {
-    let mut value = ((roll + y - 6) / 74).clamp(0, 3) as u8;
-    if value == 3 && flip1 {
-        value = 2;
+/// Silver, gold, platinum or gems, as 0 to 3. The flip turns half of the platinum into gold. The
+/// original did that to the gems as well, which left about one in the whole mine.
+pub fn treasure(roll: i32, y: i32, flip: bool) -> u8 {
+    match ((roll + y - 6) / 74).clamp(0, 3) as u8 {
+        2 if flip => 1,
+        value => value,
     }
-    if value == 2 && flip2 {
-        value = 1;
-    }
-    value
 }
 
 pub const AMOUNT_ROLLS: i32 = 3;
@@ -152,12 +150,11 @@ mod tests {
 
     #[test]
     fn treasure_gets_better() {
-        let treasures = |y, f1, f2| count(TREASURE_ROLLS, |r| treasure(r, y, f1, f2) as usize);
-        assert_eq!([74, 74, 52, 0], treasures(TOP, false, false));
-        assert_eq!([74, 126, 0, 0], treasures(TOP, false, true));
-        assert_eq!([32, 74, 74, 20], treasures(BOTTOM, false, false));
-        assert_eq!([32, 74, 94, 0], treasures(BOTTOM, true, false));
-        assert_eq!([32, 168, 0, 0], treasures(BOTTOM, true, true));
+        let treasures = |y, flip| count(TREASURE_ROLLS, |r| treasure(r, y, flip) as usize);
+        assert_eq!([74, 74, 52, 0], treasures(TOP, false));
+        assert_eq!([74, 126, 0, 0], treasures(TOP, true));
+        assert_eq!([32, 74, 74, 20], treasures(BOTTOM, false));
+        assert_eq!([32, 148, 0, 20], treasures(BOTTOM, true));
     }
 
     #[test]

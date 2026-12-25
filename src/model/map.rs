@@ -45,6 +45,9 @@ pub enum TileType {
 /// original are general stores now.
 const MINE: &str = include_str!("../../assets/original_mine.txt");
 
+/// Not in the original: a reward for breaking into the bedrock vault at the bottom.
+const VAULT_GEMS: [(i32, i32); 2] = [(26, 48), (27, 48)];
+
 #[derive(Resource)]
 pub struct Map {
     tiles: Vec<TileType>,
@@ -75,7 +78,11 @@ impl Map {
             }
         }
         assert_eq!((MAP_WIDTH * MAP_HEIGHT) as usize, tiles.len());
-        Map { tiles }
+        let mut map = Map { tiles };
+        for (x, y) in VAULT_GEMS {
+            map.set_tile(x, y, TileType::Treasure { value: 3 });
+        }
+        map
     }
 
     fn contains(x: i32, y: i32) -> bool {
@@ -141,6 +148,28 @@ mod tests {
         // A rescue leaves you on top of a ladder, next to a store.
         assert_eq!(TileType::Sky, m.tile(RESCUE_X, RESCUE_Y));
         assert_eq!(TileType::Ladder, m.tile(RESCUE_X, RESCUE_Y + 1));
+    }
+
+    #[test]
+    fn gems_are_locked_in() {
+        // Spread out from the gems, without breaking any bedrock.
+        let m = Map::new();
+        let mut seen = vec![VAULT_GEMS[0]];
+        let mut next = 0;
+        while let Some(&(x, y)) = seen.get(next) {
+            next += 1;
+            for tile in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                let solid = matches!(
+                    m.tile(tile.0, tile.1),
+                    TileType::Rock { hardness: 3 } | TileType::Border
+                );
+                if !solid && !seen.contains(&tile) {
+                    seen.push(tile);
+                }
+            }
+        }
+        assert!(seen.contains(&VAULT_GEMS[1]));
+        assert_eq!(6, seen.len());
     }
 
     #[test]
