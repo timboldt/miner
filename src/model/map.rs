@@ -19,109 +19,103 @@ use bevy::prelude::Resource;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TileType {
+    Bank,
     Border,
     Dirt,
     Empty,
     Grass,
     Ladder,
-    Rock { hardness: u8 },
+    /// Sandstone, limestone, granite and bedrock, from 0 to 3.
+    Rock {
+        hardness: u8,
+    },
     Sky,
-    Treasure { value: u8 },
+    Store,
+    /// Too tough to dig, like the grass on top of it.
+    Topsoil,
+    /// Silver, gold, platinum and gems, from 0 to 3.
+    Treasure {
+        value: u8,
+    },
     Void,
     Water,
 }
 
+/// The mine at the start of the game, straight from the 1986 disk. The energy tanks (E) of the
+/// original are general stores now.
+const MINE: &str = include_str!("../../assets/original_mine.txt");
+
+/// Not in the original: a reward for breaking into the bedrock vault at the bottom.
+const VAULT_GEMS: [(i32, i32); 2] = [(26, 48), (27, 48)];
+
 #[derive(Resource)]
 pub struct Map {
-    height: usize,
-    width: usize,
     tiles: Vec<TileType>,
 }
 
 impl Map {
-    pub fn new(width: usize, height: usize) -> Self {
-        let mut map = Map {
-            height,
-            width,
-            tiles: vec![TileType::Dirt; height * width],
-        };
-        map.init_default_tiles();
+    pub fn new() -> Self {
+        let mut tiles = Vec::with_capacity((MAP_WIDTH * MAP_HEIGHT) as usize);
+        for (y, line) in MINE.lines().enumerate() {
+            for c in line.chars() {
+                tiles.push(match c {
+                    '#' => TileType::Border,
+                    '=' if y as i32 == GRASS_LEVEL => TileType::Grass,
+                    '=' => TileType::Topsoil,
+                    '.' => TileType::Dirt,
+                    's' => TileType::Rock { hardness: 0 },
+                    'l' => TileType::Rock { hardness: 1 },
+                    'g' => TileType::Rock { hardness: 2 },
+                    'b' => TileType::Rock { hardness: 3 },
+                    'H' => TileType::Ladder,
+                    '$' => TileType::Bank,
+                    'E' => TileType::Store,
+                    // The tower (T) is drawn separately.
+                    ' ' | 'T' if y as i32 <= SKY_HEIGHT => TileType::Sky,
+                    ' ' => TileType::Empty,
+                    _ => panic!("What is {c:?} doing in the mine?"),
+                });
+            }
+        }
+        assert_eq!((MAP_WIDTH * MAP_HEIGHT) as usize, tiles.len());
+        let mut map = Map { tiles };
+        for (x, y) in VAULT_GEMS {
+            map.set_tile(x, y, TileType::Treasure { value: 3 });
+        }
         map
     }
 
+    fn contains(x: i32, y: i32) -> bool {
+        (0..MAP_WIDTH).contains(&x) && (0..MAP_HEIGHT).contains(&y)
+    }
+
     pub fn tile(&self, x: i32, y: i32) -> TileType {
-        if x < 0 || x as usize >= self.width {
-            return TileType::Void;
+        if Self::contains(x, y) {
+            self.tiles[(x + y * MAP_WIDTH) as usize]
+        } else {
+            TileType::Void
         }
-        if y < 0 || y as usize >= self.height {
-            return TileType::Void;
-        }
-        self.tiles[self.tile_idx(x, y)]
     }
 
     pub fn set_tile(&mut self, x: i32, y: i32, t: TileType) {
-        if x < 0 || x as usize >= self.width {
-            panic!("Invalid tile location.");
-        }
-        if y < 0 || y as usize >= self.height {
-            panic!("Invalid tile location.");
-        }
-        let idx = self.tile_idx(x, y);
-        self.tiles[idx] = t;
+        assert!(Self::contains(x, y), "Invalid tile location.");
+        self.tiles[(x + y * MAP_WIDTH) as usize] = t;
     }
 
-    fn tile_idx(&self, x: i32, y: i32) -> usize {
-        x as usize + y as usize * self.width
-    }
-
-    fn init_default_tiles(&mut self) {
-        let h = self.height as i32;
-        let w = self.width as i32;
-
-        // Borders.
-        for x in 0..w {
-            // Top border.
-            self.set_tile(x, 0, TileType::Border);
-            // Bottom border.
-            self.set_tile(x, h - 1, TileType::Border);
-        }
-        for y in 0..h {
-            // Left border.
-            self.set_tile(0, y, TileType::Border);
-            // Right border.
-            self.set_tile(w - 1, y, TileType::Border);
-        }
-
-        // Sky.
-        for x in 1..w - 1 {
-            for y in 1..=SKY_HEIGHT {
-                self.set_tile(x, y, TileType::Sky);
+    /// The top left corners of all of the buildings of a kind.
+    pub fn buildings(&self, kind: TileType) -> Vec<(i32, i32)> {
+        let mut corners = vec![];
+        for y in 0..MAP_HEIGHT {
+            for x in 0..MAP_WIDTH {
+                if self.tile(x, y) == kind
+                    && self.tile(x - 1, y) != kind
+                    && self.tile(x, y - 1) != kind
+                {
+                    corners.push((x, y));
+                }
             }
         }
-
-        // Grass.
-        for x in 1..w - 1 {
-            self.set_tile(x, GRASS_LEVEL, TileType::Grass);
-        }
-        self.set_tile(3, GRASS_LEVEL, TileType::Ladder);
-        self.set_tile(3, GRASS_LEVEL + 1, TileType::Ladder);
-        self.set_tile(3, GRASS_LEVEL + 2, TileType::Ladder);
-        self.set_tile(MAP_WIDTH / 2, GRASS_LEVEL, TileType::Ladder);
-        self.set_tile(MAP_WIDTH / 2, GRASS_LEVEL + 1, TileType::Ladder);
-        self.set_tile(MAP_WIDTH / 2, GRASS_LEVEL + 2, TileType::Ladder);
-
-        // Mine shaft.
-        for y in GRASS_LEVEL..h - 1 {
-            // width-1 is the border.
-            // width-2 is a column of dirt.
-            // width-3 is the actual elevator shaft.
-            self.set_tile(w - 3, y, TileType::Empty);
-        }
-
-        // A little scenery along the elevator shaft.
-        for i in 0..=3 {
-            self.set_tile(w - 4, 10 * i + 10, TileType::Rock { hardness: i as u8 });
-        }
+        corners
     }
 }
 
@@ -131,19 +125,56 @@ mod tests {
 
     #[test]
     fn init_works() {
-        let m = Map::new(30, 50);
+        let m = Map::new();
         assert_eq!(TileType::Void, m.tile(-1, -1));
         assert_eq!(TileType::Border, m.tile(0, 0));
         assert_eq!(TileType::Sky, m.tile(1, 1));
         assert_eq!(TileType::Grass, m.tile(1, GRASS_LEVEL));
-        assert_eq!(TileType::Dirt, m.tile(1, GRASS_LEVEL + 1));
-        assert_eq!(TileType::Border, m.tile(29, 19));
-        assert_eq!(TileType::Void, m.tile(30, 20));
+        assert_eq!(TileType::Topsoil, m.tile(1, GRASS_LEVEL + 1));
+        assert_eq!(TileType::Dirt, m.tile(1, GRASS_LEVEL + 2));
+        assert_eq!(TileType::Border, m.tile(MAP_WIDTH - 1, 19));
+        assert_eq!(TileType::Void, m.tile(MAP_WIDTH, 20));
+    }
+
+    #[test]
+    fn everything_is_in_its_place() {
+        let m = Map::new();
+        assert_eq!(vec![(7, 2), (40, 2)], m.buildings(TileType::Bank));
+        assert_eq!(vec![(1, 2), (27, 2)], m.buildings(TileType::Store));
+        assert_eq!(TileType::Sky, m.tile(PLAYER_START_X, PLAYER_START_Y));
+        for y in GRASS_LEVEL..MAP_HEIGHT - 1 {
+            assert_eq!(TileType::Empty, m.tile(ELEVATOR_SHAFT_X, y));
+        }
+        // A rescue leaves you on top of a ladder, next to a store.
+        assert_eq!(TileType::Sky, m.tile(RESCUE_X, RESCUE_Y));
+        assert_eq!(TileType::Ladder, m.tile(RESCUE_X, RESCUE_Y + 1));
+    }
+
+    #[test]
+    fn gems_are_locked_in() {
+        // Spread out from the gems, without breaking any bedrock.
+        let m = Map::new();
+        let mut seen = vec![VAULT_GEMS[0]];
+        let mut next = 0;
+        while let Some(&(x, y)) = seen.get(next) {
+            next += 1;
+            for tile in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+                let solid = matches!(
+                    m.tile(tile.0, tile.1),
+                    TileType::Rock { hardness: 3 } | TileType::Border
+                );
+                if !solid && !seen.contains(&tile) {
+                    seen.push(tile);
+                }
+            }
+        }
+        assert!(seen.contains(&VAULT_GEMS[1]));
+        assert_eq!(6, seen.len());
     }
 
     #[test]
     fn set_tile_works() {
-        let mut m = Map::new(30, 50);
+        let mut m = Map::new();
         assert_eq!(TileType::Dirt, m.tile(2, 10));
         m.set_tile(2, 10, TileType::Rock { hardness: 2 });
         assert_eq!(TileType::Rock { hardness: 2 }, m.tile(2, 10));

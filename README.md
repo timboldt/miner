@@ -14,14 +14,32 @@ The original Miner game was the first time I had ever done "structured programmi
 
 ## Usage Instructions
 
-Collect precious metals and gems to get money. Exchange money for more energy at the bank. (The bank should probably be a saloon, but the 6yo play-tester wanted a bank.)
+You are a 19th-century miner. Bank more than $5,000, and you retire in style.
+
+- Dig up silver, gold, platinum and gems, and take the cash to a bank. The deeper you go, the better the treasure, and the harder the rock.
+- Digging uses up supplies. Buy more at a general store, with money from the bank: $1 each, and you can carry 500.
+- Walk into a building to do business there. You can't walk through one, so you may have to go underground to get to the other side.
+- A rescue costs $500, and leaves you next to a store. If you can't pay, you go bankrupt.
+- Watch out for cave-ins and, further down, springs.
+
+| | Supplies |
+|---|---|
+| Dirt | 4 |
+| Sandstone | 10 |
+| Limestone | 15 |
+| Granite | 25 |
+| Bedrock | 40 |
+| Bailing out water | 30 |
+| Ladder | 8 |
+
+The mine, the prices and the odds are the ones from 1986, at skill level 4 of 8, except that gems are a little easier to find. There is a vault at the bottom of the mine that is worth breaking into. The original [mine](assets/original_mine.txt) and [pictures](assets/original_shapes.txt) were recovered from the floppy disk. Back then, the miner had a laser and ran on energy.
 
 Player controls:
 
 - Arrow keys - move player and dig dirt. Hold to keep going.
 - L - build a ladder.
-- Shift - In combination with arrow keys, allows you to remove rock.
-- R - request a rescue (for a price).
+- Shift - in combination with arrow keys, allows you to break rock and bail out water.
+- R - call for a rescue (for a price). Press it twice.
 
 Elevator controls:
 

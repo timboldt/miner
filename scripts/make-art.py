@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws miner.png, elevator.png, sky.png and clouds.png, and most of the tileset.
+"""Draws all of the pictures except for a few tiles: see assets/image_credits.txt.
 
 Usage: ./scripts/make-art.py    (Standard library only. Same output every time.)
 
@@ -18,9 +18,10 @@ CLEAR = (0, 0, 0, 0)
 
 # Slots in the tileset. See SpriteIndex in src/constants.rs.
 TUNNEL, DIRT, SOFT_ROCK, ROCK, WATER, BORDER, SKY = 0, 1, 2, 3, 7, 8, 9
+PLATINUM, GRASS, GROUND = 10, 6, (25, 35)
 LADDER, CRACKS, WATER_FRAMES, SILVER, GOLD, GEM = 11, 12, (13, 14, 15, 16), 17, 18, 19
 TOWER = ((20, 21), (30, 31))
-BANK = ((23, 24), (33, 34))
+UNUSED = (22, 23, 24, 33, 34)
 
 
 # --- PNG files: 8-bit RGBA, as rows of pixels. ---
@@ -447,13 +448,27 @@ LETTERS = {
     "B": ("11110", "10001", "10001", "11110", "10001", "10001", "11110"),
     "A": ("01110", "10001", "10001", "11111", "10001", "10001", "10001"),
     "N": ("10001", "11001", "11001", "10101", "10011", "10011", "10001"),
+    "S": ("01111", "10000", "10000", "01110", "00001", "00001", "11110"),
+    "T": ("11111", "00100", "00100", "00100", "00100", "00100", "00100"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
     "K": ("10001", "10010", "10100", "11000", "10100", "10010", "10001"),
 }
 
 
+def letters(t, x, y, word, spacing, color, light=None):
+    for i, letter in enumerate(word):
+        for dy, row in enumerate(LETTERS[letter]):
+            for dx, bit in enumerate(row):
+                if bit == "1":
+                    t[y + dy][x + i * spacing + dx] = light if light and dy < 3 else color
+
+
 def bank():
-    """2x2 tiles. The door is in the right half, which is where the player gets energy."""
-    t = canvas(N * 2, N * 2)
+    """3x2 tiles. The player walks up to it from either side."""
+    w = N * 3
+    t = canvas(w, N * 2)
     stone_dark, stone_low, stone, stone_light = ramp("7d705c", "b3a387", "d8c9a8", "f3e9cf")
     brick_dark, brick, brick_light = ramp("7c3527", "a34a35", "bb6047")
     green_dark, green, green_light = ramp("16402f", "23604a", "3a8a6b")
@@ -461,92 +476,259 @@ def bank():
     glow, glow_light = ramp("ffcf6b", "fff0b8")
 
     # Brick walls.
-    rect(t, 4, 14, 59, 60, INK)
+    rect(t, 3, 14, w - 4, 60, INK)
     for y in range(15, 60):
-        for x in range(5, 59):
+        for x in range(4, w - 4):
             row = y // 3
             joint = y % 3 == 0 or (x + row % 2 * 3) % 6 == 0
             t[y][x] = brick_dark if joint else brick_light if (x // 6 * 7 + row * 5) % 11 == 0 else brick
-    # Stone corners.
-    for x in (5, 55):
-        for y in range(27, 60):
+    # Stone columns at the corners, and on both sides of the door.
+    for x in (4, 33, 59, w - 8):
+        for y in range(28, 60):
             rect(t, x, y, x + 3, y, stone_low if y % 5 == 0 else stone)
             t[y][x], t[y][x + 3] = stone_light, stone_dark
 
     # A pediment with a coin in it, on top of the cornice.
     for y in range(1, 11):
-        half = 3 + (y - 1) * 2.2
-        rect(t, round(32 - half) - 1, y, round(31 + half) + 1, y, INK)
+        half = 4 + (y - 1) * 3.4
+        rect(t, round(48 - half) - 1, y, round(47 + half) + 1, y, INK)
         if y > 1:
-            rect(t, round(32 - half) + 1, y, round(31 + half) - 1, y, stone)
-            rect(t, round(32 - half) + 1, y, round(32 - half) + 2, y, stone_light)
+            rect(t, round(48 - half) + 1, y, round(47 + half) - 1, y, stone)
+            rect(t, round(48 - half) + 1, y, round(48 - half) + 3, y, stone_light)
     for y in range(2, 11):
-        for x in range(27, 37):
-            r = math.hypot(x + 0.5 - 32, y + 0.5 - 6.5)
+        for x in range(43, 53):
+            r = math.hypot(x + 0.5 - 48, y + 0.5 - 6.5)
             if r < 4.1:
                 t[y][x] = gold_dark if r > 3.1 else gold_mid
-    rect(t, 31, 4, 32, 8, gold_light)
-    rect(t, 2, 10, 61, 14, INK)
-    rect(t, 3, 11, 60, 11, stone_light)
-    rect(t, 3, 12, 60, 12, stone)
-    rect(t, 3, 13, 60, 13, stone_dark)
+    rect(t, 47, 4, 48, 8, gold_light)
+    rect(t, 1, 10, w - 2, 14, INK)
+    rect(t, 2, 11, w - 3, 11, stone_light)
+    rect(t, 2, 12, w - 3, 12, stone)
+    rect(t, 2, 13, w - 3, 13, stone_dark)
 
     # The sign.
-    rect(t, 9, 15, 54, 26, INK)
-    rect(t, 10, 16, 53, 25, gold_mid)
-    rect(t, 11, 17, 52, 24, green)
-    rect(t, 11, 17, 52, 17, green_dark)
-    for i, letter in enumerate("BANK"):
-        for y, row in enumerate(LETTERS[letter]):
-            for x, bit in enumerate(row):
-                if bit == "1":
-                    t[18 + y][15 + i * 9 + x] = gold_light if y < 3 else gold_mid
-                    t[18 + y][16 + i * 9 + x] = gold_light if y < 3 else gold_mid
+    rect(t, 25, 15, 70, 26, INK)
+    rect(t, 26, 16, 69, 25, gold_mid)
+    rect(t, 27, 17, 68, 24, green)
+    rect(t, 27, 17, 68, 17, green_dark)
+    letters(t, 31, 18, "BANK", 9, gold_mid, gold_light)
+    letters(t, 32, 18, "BANK", 9, gold_mid, gold_light)
 
-    # A barred window, lit from inside.
-    rect(t, 11, 35, 31, 52, INK)
-    rect(t, 12, 36, 30, 51, stone)
-    rect(t, 12, 36, 30, 36, stone_light)
-    rect(t, 14, 38, 28, 49, glow)
-    rect(t, 14, 38, 28, 41, glow_light)
-    for x in range(14, 30, 4):
-        rect(t, x, 38, x, 49, IRON[0])
-    rect(t, 14, 44, 28, 44, IRON[0])
-    rect(t, 10, 51, 32, 53, INK)
-    rect(t, 11, 52, 31, 52, stone_light)
+    # Barred windows, lit from inside.
+    for x0 in (10, 66):
+        rect(t, x0, 35, x0 + 20, 52, INK)
+        rect(t, x0 + 1, 36, x0 + 19, 51, stone)
+        rect(t, x0 + 1, 36, x0 + 19, 36, stone_light)
+        rect(t, x0 + 3, 38, x0 + 17, 49, glow)
+        rect(t, x0 + 3, 38, x0 + 17, 41, glow_light)
+        for x in range(x0 + 3, x0 + 19, 4):
+            rect(t, x, 38, x, 49, IRON[0])
+        rect(t, x0 + 3, 44, x0 + 17, 44, IRON[0])
+        rect(t, x0 - 1, 51, x0 + 21, 53, INK)
+        rect(t, x0, 52, x0 + 20, 52, stone_light)
 
     # Double doors.
-    rect(t, 38, 35, 53, 60, INK)
-    for x in (39, 46):
+    rect(t, 40, 35, 55, 60, INK)
+    for x in (41, 48):
         rect(t, x, 36, x + 6, 59, green)
         rect(t, x, 36, x, 59, green_light)
         rect(t, x + 2, 38, x + 5, 45, glow)
         rect(t, x + 2, 38, x + 5, 39, glow_light)
         rect(t, x + 2, 49, x + 5, 57, green_dark)
-    rect(t, 45, 36, 45, 59, INK)
-    rect(t, 43, 47, 44, 48, gold_light)
-    rect(t, 46, 47, 47, 48, gold_light)
+    rect(t, 47, 36, 47, 59, INK)
+    rect(t, 45, 47, 46, 48, gold_light)
+    rect(t, 48, 47, 49, 48, gold_light)
 
-    # Striped awnings.
-    for x0, x1 in ((9, 33), (36, 55)):
-        for y in range(28, 35):
-            rect(t, x0, y, x1, y, INK)
-            for x in range(x0 + 1, x1):
-                white = (x - x0 - 1) // 4 % 2
-                if y in (28,):
-                    continue
-                t[y][x] = (stone_light if white else green_light) if y < 32 else (stone_low if white else green)
-        for x in range(x0 + 1, x1):
-            if (x - x0 - 1) % 4 in (0, 3):
-                t[34][x] = INK
+    for x0, x1 in ((8, 32), (37, 58), (64, 88)):
+        awning(t, x0, 28, x1, stone_light, stone_low, green_light, green)
 
     # Steps.
-    rect(t, 2, 59, 61, 63, INK)
-    rect(t, 3, 60, 60, 60, stone_light)
-    rect(t, 3, 61, 60, 63, stone_low)
-    rect(t, 35, 61, 56, 61, stone_light)
-    rect(t, 35, 62, 56, 63, stone)
+    rect(t, 1, 59, w - 2, 63, INK)
+    rect(t, 2, 60, w - 3, 60, stone_light)
+    rect(t, 2, 61, w - 3, 63, stone_low)
+    rect(t, 37, 61, 58, 61, stone_light)
+    rect(t, 37, 62, 58, 63, stone)
     return t
+
+
+def awning(t, x0, y0, x1, white, white_low, stripe, stripe_low):
+    for y in range(y0, y0 + 7):
+        rect(t, x0, y, x1, y, INK)
+        for x in range(x0 + 1, x1):
+            pale = (x - x0 - 1) // 4 % 2
+            if y > y0:
+                t[y][x] = (white if pale else stripe) if y < y0 + 4 else (white_low if pale else stripe_low)
+    for x in range(x0 + 1, x1):
+        if (x - x0 - 1) % 4 in (0, 3):
+            t[y0 + 6][x] = INK
+
+
+def barrel(t, x, y, top=None):
+    """9 wide and 12 high, with the top left corner at (x, y). It can be open, and full of something."""
+    dark, low, mid, light = TIMBER
+    rect(t, x, y + 1, x + 8, y + 10, INK)
+    rect(t, x + 1, y, x + 7, y + 11, INK)
+    for i, color in enumerate((mid, light, mid, mid, low, low, dark)):
+        rect(t, x + 1 + i, y + 1, x + 1 + i, y + 10, color)
+    for dy in (3, 8):
+        rect(t, x, y + dy, x + 8, y + dy, IRON[2])
+        rect(t, x + 6, y + dy, x + 8, y + dy, IRON[1])
+    if top:
+        for i in range(7):
+            rect(t, x + 1 + i, y - (1 if i % 3 else 0), x + 1 + i, y + 1, top[i % len(top)])
+
+
+def store():
+    """The general store: 2x2 tiles, with a wooden false front and goods piled up outside."""
+    w = N * 2
+    t = canvas(w, N * 2)
+    dark, low, mid, light = TIMBER
+    cream, cream_low = ramp("f3e3bd", "d2b98a")
+    blue_dark, blue, blue_light = ramp("1e3a56", "2f5a80", "5585ac")
+    red, red_low = ramp("cf4a35", "96291d")
+    glow, glow_light = ramp("ffcf6b", "fff0b8")
+
+    # The front: boards, taller than the building behind it.
+    rect(t, 3, 5, w - 4, 60, INK)
+    for y in range(6, 60):
+        for x in range(4, w - 4):
+            t[y][x] = blue_dark if y % 4 == 1 else blue_light if y % 4 == 2 and x < 40 else blue
+    rect(t, 14, 1, 49, 6, INK)
+    rect(t, 15, 2, 48, 5, blue)
+    rect(t, 15, 2, 48, 2, blue_light)
+    rect(t, 1, 5, 13, 8, INK)
+    rect(t, 50, 5, w - 2, 8, INK)
+    rect(t, 2, 6, 13, 6, cream)
+    rect(t, 2, 7, 13, 7, cream_low)
+    rect(t, 50, 6, w - 3, 6, cream)
+    rect(t, 50, 7, w - 3, 7, cream_low)
+    for x in (4, w - 7):
+        rect(t, x, 9, x + 2, 59, cream)
+        rect(t, x + 2, 9, x + 2, 59, cream_low)
+
+    # The sign.
+    rect(t, 9, 10, 54, 22, INK)
+    rect(t, 10, 11, 53, 21, cream_low)
+    rect(t, 11, 12, 52, 20, cream)
+    for dx in (0, 1):
+        letters(t, 13 + dx, 13, "STORE", 8, red_low, red)
+
+    # A window full of goods, and a door.
+    rect(t, 9, 32, 33, 50, INK)
+    rect(t, 10, 33, 32, 49, cream)
+    rect(t, 11, 34, 31, 48, glow)
+    rect(t, 11, 34, 31, 36, glow_light)
+    rect(t, 11, 41, 31, 41, low)
+    rect(t, 11, 48, 31, 48, low)
+    jars = ramp("cf4a35", "3a8a6b", "e8e2d0", "8a4b20", "5585ac")
+    for i in range(5):
+        rect(t, 12 + i * 4, 38, 14 + i * 4, 40, jars[i])
+        rect(t, 12 + i * 4, 37, 14 + i * 4, 37, dark)
+    for i, h in enumerate((4, 5, 3, 5)):
+        rect(t, 12 + i * 5, 48 - h, 15 + i * 5, 47, jars[(i * 2 + 2) % 5])
+        rect(t, 12 + i * 5, 48 - h, 15 + i * 5, 48 - h, cream)
+    rect(t, 21, 33, 21, 49, cream)
+    rect(t, 38, 33, 52, 60, INK)
+    rect(t, 39, 34, 51, 59, low)
+    rect(t, 39, 34, 39, 59, light)
+    rect(t, 41, 36, 49, 45, INK)
+    rect(t, 42, 37, 48, 44, glow)
+    rect(t, 42, 37, 48, 38, glow_light)
+    rect(t, 45, 37, 45, 44, INK)
+    rect(t, 41, 49, 49, 57, mid)
+    rect(t, 41, 49, 49, 49, dark)
+    rect(t, 49, 47, 50, 48, ramp("fff0a0")[0])
+
+    awning(t, 6, 24, 57, cream, cream_low, red, red_low)
+
+    # The porch, with a barrel of apples, a sack of flour and a barrel.
+    rect(t, 1, 59, w - 2, 63, INK)
+    rect(t, 2, 60, w - 3, 60, light)
+    rect(t, 2, 61, w - 3, 63, mid)
+    for x in range(8, w - 3, 8):
+        rect(t, x, 61, x, 63, dark)
+    barrel(t, 5, 48, ramp("cf4a35", "e2714f", "96291d"))
+    for y in range(50, 60):
+        half = 5 if y > 52 else 3 if y != 51 else 2
+        rect(t, 20 - half, y, 20 + half, y, INK)
+        rect(t, 21 - half, y, 19 + half, y, cream if y < 57 else cream_low)
+    rect(t, 18, 55, 22, 55, red)
+    barrel(t, 53, 48)
+    return t
+
+
+GROUND_TILES = 4
+
+
+def fieldstone(t, cx, cy, rx, ry, rng):
+    """A rounded stone, half buried. Wraps around at the sides."""
+    dark, low, mid, light = ramp("4a3a2c", "7b6b59", "9c8b75", "bdac93")
+    lump = rng.uniform(0, 6)
+    for y in range(int(cy - ry) - 2, int(cy + ry) + 3):
+        for x in range(int(cx - rx) - 2, int(cx + rx) + 3):
+            dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+            r = math.hypot(dx, dy) / (1 + 0.07 * math.sin(3 * math.atan2(dy, dx) + lump))
+            if r < 1:
+                lit = -dx * 0.5 - dy * 0.9
+                color = dark if r > 0.78 and lit < 0.35 else light if lit > 0.45 else mid if lit > -0.25 else low
+                t[y][x % len(t[0])] = color
+
+
+def ground(grass, dirt):
+    """The two layers that are too tough to dig, as one picture, several tiles wide so that it doesn't
+    look repetitive: grass, and then dark earth full of stones, down to where the dirt starts."""
+    rng = random.Random(21)
+    w = N * GROUND_TILES
+    average = sum(sum(px[:3]) for row in dirt for px in row) / N / N
+    t = canvas(w, N * 2)
+    waves = [(k, rng.uniform(0.5, 1.3), rng.uniform(0, 6)) for k in (3, 5, 8, 13)]
+    for x in range(w):
+        edge = 57 + sum(a * math.sin(math.tau * k * x / w + p) for k, a, p in waves) + rng.uniform(-0.8, 0.8)
+        for y in range(N * 2):
+            px = dirt[y % N][x % N]
+            if y < edge:
+                # The same waves as in the dirt, but softer.
+                k = 1 + 0.55 * (sum(px[:3]) / average - 1) + rng.uniform(-0.03, 0.03)
+                depth = y / (N * 2)
+                t[y][x] = shade([a + (b - a) * depth for a, b in zip((104, 68, 44), (134, 90, 54))], k)
+            else:
+                t[y][x] = px
+    for cx, cy, rx, ry in (
+        (9, 26, 5.5, 3.6), (27, 43, 7.0, 4.4), (41, 24, 3.4, 2.4), (52, 36, 4.4, 3.0), (66, 48, 5.6, 3.4),
+        (76, 27, 6.4, 4.0), (91, 41, 3.6, 2.6), (104, 30, 4.6, 3.2), (113, 47, 6.6, 4.2), (6, 47, 3.2, 2.2),
+        (86, 52, 2.4, 1.7), (58, 21, 2.2, 1.6), (17, 36, 2.2, 1.6), (123, 22, 2.6, 1.9),
+    ):
+        fieldstone(t, cx, cy, rx, ry, rng)
+    for x in range(w):
+        shadow = 0
+        for y in range(N):
+            r, g, b, _ = px = grass[y][x % N]
+            if g > r:
+                t[y][x] = px
+                shadow = 2
+            elif shadow:
+                t[y][x] = shade(t[y][x], 0.7)
+                shadow -= 1
+    return t
+
+
+def platinum(dirt):
+    """Crystals, to tell it apart from the lumps of silver."""
+    tile = rock_pocket(dirt, random.Random(12))
+    dark, low, mid, light, white = ramp("1d3a44", "3f7f8c", "7cc3cc", "c2f0f2", "ffffff")
+    for cx, base, tip, half in ((10, 24, 11, 3), (22, 24, 10, 3), (16, 26, 6, 4)):
+        for y in range(tip, base + 1):
+            h = min(half, (y - tip) * 0.8)
+            for x in range(round(cx - h) - 1, round(cx + h) + 2):
+                d = x - cx
+                if abs(d) > h:
+                    tile[y][x] = dark
+                else:
+                    tile[y][x] = light if d < -h / 3 else mid if d < h / 3 else low
+        rect(tile, cx - half, base + 1, cx + half, base + 1, dark)
+    glint(tile, 14, 13, 2)
+    glint(tile, 21, 15)
+    return tile
 
 
 # --- The miner, facing right. ---
@@ -710,16 +892,25 @@ def main():
     water = get_tile(tiles, WATER, 10)
     for i, slot in enumerate(WATER_FRAMES):
         put_tile(tiles, slot, ripple(water, i / len(WATER_FRAMES)), 10)
-    for slots, picture in ((TOWER, tower()), (BANK, bank())):
-        for j, row in enumerate(slots):
-            for i, slot in enumerate(row):
-                put_tile(tiles, slot, [r[i * N : (i + 1) * N] for r in picture[j * N : (j + 1) * N]], 10)
+    picture = tower()
+    for j, row in enumerate(TOWER):
+        for i, slot in enumerate(row):
+            put_tile(tiles, slot, [r[i * N : (i + 1) * N] for r in picture[j * N : (j + 1) * N]], 10)
+    put_tile(tiles, PLATINUM, platinum(dirt), 10)
+    picture = ground(get_tile(tiles, GRASS, 10), dirt)
+    for j, slot in enumerate(GROUND):
+        for i in range(GROUND_TILES):
+            put_tile(tiles, slot + i, [r[i * N : (i + 1) * N] for r in picture[j * N : (j + 1) * N]], 10)
+    for slot in UNUSED:
+        put_tile(tiles, slot, canvas(N, N), 10)
     write_png(path, tiles)
 
     # The back of the car, and then the front.
     car = [back + front for back, front in zip(car_back(), car_front())]
     write_png(ASSETS / "elevator.png", double(car))
 
+    write_png(ASSETS / "bank.png", double(bank()))
+    write_png(ASSETS / "store.png", double(store()))
     write_png(ASSETS / "sky.png", double(sky()))
     write_png(ASSETS / "clouds.png", double([sum(rows, []) for rows in zip(*map(cloud, CLOUDS))]))
 

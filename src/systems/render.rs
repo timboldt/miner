@@ -16,10 +16,11 @@
 
 use crate::constants::*;
 use crate::model::map::{Map, TileType};
-use crate::model::player::Player;
+use crate::systems::miner::world_position;
 use bevy::{math::ivec3, prelude::*};
 use bevy_simple_tilemap::prelude::*;
 
+const GROUND_VARIANTS: u32 = 4;
 const WATER_FRAMES: u32 = 4;
 const RIPPLE_SECONDS: f32 = 0.3;
 
@@ -62,11 +63,24 @@ pub fn setup(
     // TileMap doesn't pull in a Transform by itself, and isn't drawn without one.
     commands.spawn((TileMap::new(image, layout_handle), Transform::default()));
 
-    commands.insert_resource(Map::new(MAP_WIDTH as usize, MAP_HEIGHT as usize));
+    // Anchored by the middle of the building.
+    let map = Map::new();
+    for (kind, picture, size) in [
+        (TileType::Bank, "bank.png", vec2(3.0, 2.0)),
+        (TileType::Store, "store.png", vec2(2.0, 2.0)),
+    ] {
+        for (x, y) in map.buildings(kind) {
+            let center = vec2(x as f32, y as f32) + (size - 1.0) / 2.0;
+            commands.spawn((
+                Sprite::from_image(asset_server.load(picture)),
+                Transform::from_translation(world_position(center, BUILDING_Z)),
+            ));
+        }
+    }
+    commands.insert_resource(map);
 }
 
 pub fn update_tilemap(
-    player: Res<Player>,
     map: Res<Map>,
     time: Res<Time>,
     mut last_ripple: Local<u32>,
@@ -77,8 +91,7 @@ pub fn update_tilemap(
     *last_ripple = ripple;
 
     for mut tm in query.iter_mut() {
-        if tm.is_added() || rippled {
-            // First time through, or the water moved: draw the whole map.
+        if tm.is_added() || rippled || map.is_changed() {
             for x in 0..MAP_WIDTH {
                 for y in 0..MAP_HEIGHT {
                     set_tile(&mut tm, x, -y, map.tile(x, y), ripple);
@@ -100,45 +113,7 @@ pub fn update_tilemap(
                     }),
                 );
             }
-        } else {
-            // Otherwise, only the area around the player can change.
-            for x in player.x - 10..=player.x + 10 {
-                for y in player.y - 10..=player.y + 10 {
-                    set_tile(&mut tm, x, -y, map.tile(x, y), ripple);
-                }
-            }
         }
-
-        // For now, just draw the bank over top.
-        // TODO: Make the bank a real entity.
-        tm.set_tile(
-            ivec3(MAP_WIDTH - 10, 1 - SKY_HEIGHT, 0),
-            Some(Tile {
-                sprite_index: SpriteIndex::BankTopLeft as u32,
-                ..Default::default()
-            }),
-        );
-        tm.set_tile(
-            ivec3(MAP_WIDTH - 9, 1 - SKY_HEIGHT, 0),
-            Some(Tile {
-                sprite_index: SpriteIndex::BankTopRight as u32,
-                ..Default::default()
-            }),
-        );
-        tm.set_tile(
-            ivec3(MAP_WIDTH - 10, -SKY_HEIGHT, 0),
-            Some(Tile {
-                sprite_index: SpriteIndex::BankBottomLeft as u32,
-                ..Default::default()
-            }),
-        );
-        tm.set_tile(
-            ivec3(MAP_WIDTH - 9, -SKY_HEIGHT, 0),
-            Some(Tile {
-                sprite_index: SpriteIndex::BankBottomRight as u32,
-                ..Default::default()
-            }),
-        );
     }
 }
 
@@ -146,11 +121,15 @@ fn set_tile(tm: &mut TileMap, x: i32, y: i32, t: TileType, ripple: u32) {
     if t == TileType::Void {
         return;
     }
-    let ripple = if t == TileType::Water { ripple } else { 0 };
+    let variant = match t {
+        TileType::Water => ripple,
+        TileType::Grass | TileType::Topsoil => x as u32 % GROUND_VARIANTS,
+        _ => 0,
+    };
     tm.set_tile(
         ivec3(x, y, 0),
         Some(Tile {
-            sprite_index: sprite_index(t) + ripple,
+            sprite_index: sprite_index(t) + variant,
             ..Default::default()
         }),
     )
@@ -160,16 +139,19 @@ fn set_tile(tm: &mut TileMap, x: i32, y: i32, t: TileType, ripple: u32) {
 pub fn sprite_index(t: TileType) -> u32 {
     match t {
         TileType::Empty => SpriteIndex::Empty as u32,
-        TileType::Sky => SpriteIndex::Sky as u32,
+        // The buildings are sprites, on top of the sky.
+        TileType::Sky | TileType::Bank | TileType::Store => SpriteIndex::Sky as u32,
         TileType::Grass => SpriteIndex::Grass as u32,
         TileType::Dirt => SpriteIndex::Dirt as u32,
         TileType::Ladder => SpriteIndex::Ladder as u32,
         TileType::Rock { hardness } => {
             (SpriteIndex::Stone0 as u8 + core::cmp::min(hardness, 3)) as u32
         }
-        TileType::Treasure { value } => {
-            (SpriteIndex::Treasure0 as u8 + core::cmp::min(value, 2)) as u32
-        }
+        TileType::Treasure { value: 0 } => SpriteIndex::Silver as u32,
+        TileType::Treasure { value: 1 } => SpriteIndex::Gold as u32,
+        TileType::Treasure { value: 2 } => SpriteIndex::Platinum as u32,
+        TileType::Treasure { .. } => SpriteIndex::Gems as u32,
+        TileType::Topsoil => SpriteIndex::Topsoil as u32,
         TileType::Water => SpriteIndex::Water0 as u32,
         _ => SpriteIndex::Border as u32,
     }

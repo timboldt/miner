@@ -24,6 +24,7 @@ wasm-bindgen --target web --no-typescript \
     target/wasm32-unknown-unknown/wasm-release/miner.wasm
 cp web/index.html dist/
 cp -r assets dist/
-rm dist/assets/screenshot1.png # Only used by the README.
+# Only for people who read the source.
+rm dist/assets/screenshot1.png dist/assets/original_*.txt
 
 echo "Built dist/. To play: python3 -m http.server -d dist 8080"

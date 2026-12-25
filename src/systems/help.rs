@@ -32,10 +32,10 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
     (
         "Player",
         &[
-            ("Arrows", "Move and dig dirt"),
-            ("Shift+Arrows", "Break rock"),
+            ("Arrows", "Move, dig, and visit buildings"),
+            ("Shift+Arrows", "Break rock, bail out water"),
             ("L", "Build a ladder"),
-            ("R", "Request a rescue ($250)"),
+            ("R", "Call for a rescue ($500)"),
         ],
     ),
     (

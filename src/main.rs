@@ -25,6 +25,7 @@ use model::elevator::Elevator;
 use model::player::Player;
 
 mod systems;
+use systems::game::Outcome;
 
 fn main() {
     App::new()
@@ -56,7 +57,9 @@ fn main() {
         .insert_resource(Player::new(PLAYER_START_X, PLAYER_START_Y))
         .insert_resource(systems::sound::Muted(false))
         .add_message::<systems::player::Dug>()
-        .add_message::<systems::player::Hazard>()
+        .add_message::<systems::player::News>()
+        .insert_resource(Outcome::Playing)
+        .init_resource::<systems::game::RescueRequest>()
         .add_message::<systems::player::Blocked>()
         .add_message::<systems::input::LadderBuilt>()
         .add_systems(
@@ -68,6 +71,7 @@ fn main() {
                 systems::sound::setup,
                 systems::text::setup,
                 systems::notice::setup,
+                systems::game::setup,
                 systems::help::setup,
             ),
         )
@@ -80,13 +84,18 @@ fn main() {
                     systems::input::build_ladder,
                     systems::input::player_input,
                     systems::input::elevator_input,
+                    systems::game::rescue,
                 )
-                    .chain(),
-                systems::player::move_player,
+                    .chain()
+                    .run_if(resource_equals(Outcome::Playing)),
+                systems::player::move_player.run_if(resource_equals(Outcome::Playing)),
+                systems::game::restart.run_if(not(resource_equals(Outcome::Playing))),
                 (
                     systems::sound::toggle_mute,
                     systems::sound::play_effects,
-                    systems::notice::explain,
+                    systems::notice::explain_problems,
+                    systems::notice::tell_news,
+                    systems::notice::show,
                     systems::sound::play_elevator,
                     systems::sound::apply_mute,
                 )
@@ -103,9 +112,10 @@ fn main() {
                     systems::render::update_tilemap,
                     systems::sky::drift,
                     systems::text::update_money,
-                    systems::text::update_energy,
+                    systems::text::update_supplies,
                     systems::text::update_muted,
                     systems::help::toggle_help,
+                    systems::game::show_outcome,
                 ),
             )
                 .chain(),

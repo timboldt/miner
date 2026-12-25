@@ -518,7 +518,10 @@ BEGIN
   N (12, 4); N (17, 2); N (21, 4); N (17, 4); N (0, 4);
   N (12, 4); N (17, 2); N (21, 4); N (17, 4); N (0, 2);
   N (17, 4); N (19, 4); N (21, 4); N (19, 2); N (21, 4);
-  N (17, 4); N (0, 2);  NOTE (2, 10);
+  N (17, 4); N (0, 2);
+  FOR LOOP := 20 DOWNTO 2 DO
+   NOTE (LOOP, 2);
+  NOTE (2, 10);
   NOTE (0, 250)
  UNTIL FALSE
 END;
@@ -1006,7 +1009,28 @@ BEGIN
    END;
  REPEAT
   DIRX := ABS (PADDLE (0) - 128);
-  WAIT (       IF ABS (DIR) > 80 THEN UPDOWN
+  WAIT (5);
+  DIRY := ABS (PADDLE (1) - 128)
+ UNTIL (DIRX < 80) AND (DIRY < 80)
+END;
+
+BEGIN
+ REPEAT
+  INIT;
+  REPEAT
+   REPEAT
+    IF (MINE [X, Y] <> LADDER) AND (MINE [X, Y] <> ELEV)
+     AND (MINE [X, Y - 1] = SPACE) THEN FALL;
+    IF BUTTON (1) THEN MAKELAD;
+    DIR := PADDLE (0) - 128; IF DIR = 0 THEN DIR := 1;
+    IF ABS (DIR) > 80
+     THEN
+      LEFTRIGHT
+     ELSE
+      BEGIN
+       WAIT (5);
+       DIR := 128 - PADDLE (1); IF DIR = 0 THEN DIR := 1;
+       IF ABS (DIR) > 80 THEN UPDOWN
       END;
    UNTIL KEYPRESS;
    GET (KEYBOARD);
@@ -1025,4 +1049,3 @@ BEGIN
   UNTIL KEYBOARD^ = '+';
  UNTIL FALSE
 END.
-                                                                                                                          
