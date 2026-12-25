@@ -36,12 +36,24 @@ pub enum Hazard {
     CaveIn,
 }
 
+/// The player tried to do something, and couldn't.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    NoEnergy,
+    RockNeedsShift,
+    RockNeedsEnergy,
+    ClimbNeedsLadder,
+    Grass,
+    Water,
+}
+
 pub fn move_player(
     mut player: ResMut<Player>,
     mut map: ResMut<Map>,
     elev: Res<Elevator>,
     mut dug: MessageWriter<Dug>,
     mut hazards: MessageWriter<Hazard>,
+    mut blocked: MessageWriter<Blocked>,
 ) {
     let depth = elev.depth();
     let player_in_elevator = player.x == ELEVATOR_SHAFT_X && (player.y - SKY_HEIGHT) == depth;
@@ -124,10 +136,16 @@ pub fn move_player(
                     }
                     _ => map.set_tile(player.target_x, player.target_y, TileType::Empty),
                 }
+            } else {
+                blocked.write(Blocked::NoEnergy);
             }
         }
         TileType::Rock { hardness } => {
-            if player.rock_hammer && player.use_energy(3 << hardness) {
+            if !player.rock_hammer {
+                blocked.write(Blocked::RockNeedsShift);
+            } else if !player.use_energy(3 << hardness) {
+                blocked.write(Blocked::RockNeedsEnergy);
+            } else {
                 dug.write(dig);
                 map.set_tile(player.target_x, player.target_y, TileType::Empty);
                 player.x = player.target_x;
@@ -142,6 +160,12 @@ pub fn move_player(
             player.x = player.target_x;
             player.y = player.target_y;
         }
+        TileType::Grass => {
+            blocked.write(Blocked::Grass);
+        }
+        TileType::Water => {
+            blocked.write(Blocked::Water);
+        }
         _ => {}
     }
 
@@ -150,6 +174,9 @@ pub fn move_player(
         && map.tile(player.x, player.y) == TileType::Empty
         && player.target_y < player.y
     {
+        if tile == TileType::Empty {
+            blocked.write(Blocked::ClimbNeedsLadder);
+        }
         player.target_y = player.y;
     }
 
@@ -170,5 +197,82 @@ pub fn move_player(
     // Cash in and recharge.
     if player.x == MAP_WIDTH - 9 && player.y == SKY_HEIGHT {
         player.refill_energy();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Has the player try to move from (5, 10), which is a hole with dirt below it, in a map where
+    /// the target tile is as given. Returns the complaints.
+    fn try_move(dx: i32, dy: i32, tile: TileType, energy: i32, shift: bool) -> Vec<Blocked> {
+        let mut map = Map::new(MAP_WIDTH as usize, MAP_HEIGHT as usize);
+        map.set_tile(5, 10, TileType::Empty);
+        map.set_tile(5 + dx, 10 + dy, tile);
+        let mut player = Player::new(5, 10);
+        player.use_energy(player.energy() - energy);
+        player.target_x += dx;
+        player.target_y += dy;
+        player.rock_hammer = shift;
+
+        let mut app = App::new();
+        app.add_message::<Dug>()
+            .add_message::<Hazard>()
+            .add_message::<Blocked>()
+            .insert_resource(map)
+            .insert_resource(player)
+            .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
+            .add_systems(Update, move_player);
+        // The second time around, there is nothing new to complain about.
+        app.update();
+        app.update();
+        app.world_mut()
+            .resource_mut::<Messages<Blocked>>()
+            .drain()
+            .collect()
+    }
+
+    #[test]
+    fn says_why_not() {
+        let rock = TileType::Rock { hardness: 1 };
+        assert_eq!(
+            vec![Blocked::NoEnergy],
+            try_move(1, 0, TileType::Dirt, 0, false)
+        );
+        assert_eq!(
+            vec![Blocked::RockNeedsShift],
+            try_move(1, 0, rock, 100, false)
+        );
+        assert_eq!(
+            vec![Blocked::RockNeedsEnergy],
+            try_move(1, 0, rock, 5, true)
+        );
+        assert_eq!(
+            vec![Blocked::Water],
+            try_move(1, 0, TileType::Water, 100, false)
+        );
+        assert_eq!(
+            vec![Blocked::Grass],
+            try_move(0, -1, TileType::Grass, 100, false)
+        );
+        assert_eq!(
+            vec![Blocked::ClimbNeedsLadder],
+            try_move(0, -1, TileType::Empty, 100, false)
+        );
+    }
+
+    #[test]
+    fn no_complaints_when_it_works() {
+        let rock = TileType::Rock { hardness: 1 };
+        for (dx, dy, tile, shift) in [
+            (1, 0, TileType::Dirt, false),
+            (0, -1, TileType::Dirt, false),
+            (1, 0, rock, true),
+            (1, 0, TileType::Ladder, false),
+            (1, 0, TileType::Treasure { value: 1 }, false),
+        ] {
+            assert!(try_move(dx, dy, tile, 100, shift).is_empty(), "{tile:?}");
+        }
     }
 }

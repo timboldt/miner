@@ -18,6 +18,7 @@
 
 use crate::model::elevator::Elevator;
 use crate::model::map::TileType;
+use crate::systems::input::LadderBuilt;
 use crate::systems::player::{Dug, Hazard};
 use bevy::{audio::Volume, prelude::*};
 
@@ -41,9 +42,16 @@ pub struct Sounds {
     gem: Clip,
     water: Clip,
     cave_in: Clip,
+    hammer: Clip,
+    clunk: Clip,
 }
 
 impl Sounds {
+    /// For when something doesn't work.
+    pub fn play_clunk(&self, commands: &mut Commands, muted: &Muted) {
+        play(commands, &self.clunk, muted);
+    }
+
     fn dig(&self, tile: TileType) -> &Clip {
         match tile {
             TileType::Rock { .. } => &self.rock,
@@ -87,6 +95,8 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
         gem: clip("gem.ogg", 0.5),
         water: clip("water.ogg", 0.6),
         cave_in: clip("cave_in.ogg", 0.7),
+        hammer: clip("hammer.wav", 0.6),
+        clunk: clip("clunk.wav", 0.4),
     });
     commands.spawn((
         ElevatorSound { level: 0.0 },
@@ -103,25 +113,31 @@ pub fn toggle_mute(mut muted: ResMut<Muted>, keyboard_input: Res<ButtonInput<Key
     }
 }
 
-pub fn play_digging(
+fn play(commands: &mut Commands, clip: &Clip, muted: &Muted) {
+    commands.spawn((
+        AudioPlayer::new(clip.source.clone()),
+        PlaybackSettings {
+            muted: muted.0,
+            // A little variety, since some of these play over and over.
+            speed: rand::random_range(0.93..1.07),
+            ..PlaybackSettings::DESPAWN.with_volume(Volume::Linear(clip.volume))
+        },
+    ));
+}
+
+pub fn play_effects(
     mut commands: Commands,
     sounds: Res<Sounds>,
     muted: Res<Muted>,
     mut dug: MessageReader<Dug>,
     mut hazards: MessageReader<Hazard>,
+    mut built: MessageReader<LadderBuilt>,
 ) {
     let digs = dug.read().map(|dig| sounds.dig(dig.tile));
     let hazards = hazards.read().map(|hazard| sounds.hazard(*hazard));
-    for clip in digs.chain(hazards) {
-        commands.spawn((
-            AudioPlayer::new(clip.source.clone()),
-            PlaybackSettings {
-                muted: muted.0,
-                // A little variety, since some of these play over and over.
-                speed: rand::random_range(0.93..1.07),
-                ..PlaybackSettings::DESPAWN.with_volume(Volume::Linear(clip.volume))
-            },
-        ));
+    let ladders = built.read().map(|_| &sounds.hammer);
+    for clip in digs.chain(hazards).chain(ladders) {
+        play(&mut commands, clip, &muted);
     }
 }
 
@@ -163,9 +179,9 @@ pub fn apply_mute(muted: Res<Muted>, mut sinks: Query<&mut AudioSink>) {
 mod tests {
     use super::*;
 
-    /// Runs `play_digging` once, and returns the volume and muting of the sounds that it starts.
+    /// Runs `play_effects` once, and returns the volume and muting of the sounds that it starts.
     /// Each clip has a volume of its own here, to tell them apart.
-    fn play(muted: bool, tiles: &[TileType], hazards: &[Hazard]) -> Vec<(f32, bool)> {
+    fn play_all(muted: bool, tiles: &[TileType], hazards: &[Hazard]) -> Vec<(f32, bool)> {
         let clip = |volume| Clip {
             source: Handle::default(),
             volume,
@@ -173,6 +189,7 @@ mod tests {
         let mut app = App::new();
         app.add_message::<Dug>()
             .add_message::<Hazard>()
+            .add_message::<LadderBuilt>()
             .insert_resource(Muted(muted))
             .insert_resource(Sounds {
                 dirt: clip(1.0),
@@ -182,8 +199,10 @@ mod tests {
                 gem: clip(5.0),
                 water: clip(6.0),
                 cave_in: clip(7.0),
+                hammer: clip(8.0),
+                clunk: clip(9.0),
             })
-            .add_systems(Update, play_digging);
+            .add_systems(Update, play_effects);
         for &tile in tiles {
             app.world_mut().write_message(Dug { x: 0, y: 0, tile });
         }
@@ -210,19 +229,19 @@ mod tests {
             TileType::Treasure { value: 1 },
             TileType::Treasure { value: 2 },
         ];
-        let volumes: Vec<_> = play(false, &tiles, &[]).iter().map(|s| s.0).collect();
+        let volumes: Vec<_> = play_all(false, &tiles, &[]).iter().map(|s| s.0).collect();
         assert_eq!(vec![1.0, 2.0, 3.0, 4.0, 5.0], volumes);
     }
 
     #[test]
     fn hazards_play_on_top_of_digging() {
-        let played = play(false, &[TileType::Dirt], &[Hazard::Flood, Hazard::CaveIn]);
+        let played = play_all(false, &[TileType::Dirt], &[Hazard::Flood, Hazard::CaveIn]);
         assert_eq!(vec![(1.0, false), (6.0, false), (7.0, false)], played);
     }
 
     #[test]
     fn muted_sounds_start_silent() {
-        assert_eq!(vec![(1.0, true)], play(true, &[TileType::Dirt], &[]));
+        assert_eq!(vec![(1.0, true)], play_all(true, &[TileType::Dirt], &[]));
     }
 
     #[test]

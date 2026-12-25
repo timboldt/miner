@@ -6,7 +6,7 @@ edition = "2024"
 
 [dependencies]
 # Only what a 2D game needs, to keep the web download small.
-bevy = { version = "0.20", default-features = false, features = ["2d", "ui", "audio"] }
+bevy = { version = "0.20", default-features = false, features = ["2d", "ui", "audio", "wav"] }
 bevy_simple_tilemap = "0.22"
 rand = "0.10"
 

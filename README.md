@@ -18,7 +18,7 @@ Collect precious metals and gems to get money. Exchange money for more energy at
 
 Player controls:
 
-- Arrow keys - move player and dig dirt.
+- Arrow keys - move player and dig dirt. Hold to keep going.
 - L - build a ladder.
 - Shift - In combination with arrow keys, allows you to remove rock.
 - R - request a rescue (for a price).

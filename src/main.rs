@@ -57,6 +57,8 @@ fn main() {
         .insert_resource(systems::sound::Muted(false))
         .add_message::<systems::player::Dug>()
         .add_message::<systems::player::Hazard>()
+        .add_message::<systems::player::Blocked>()
+        .add_message::<systems::input::LadderBuilt>()
         .add_systems(
             Startup,
             (
@@ -65,6 +67,7 @@ fn main() {
                 systems::sky::setup,
                 systems::sound::setup,
                 systems::text::setup,
+                systems::notice::setup,
                 systems::help::setup,
             ),
         )
@@ -73,11 +76,17 @@ fn main() {
             Update,
             (
                 // Input, then movement, then drawing the result.
-                (systems::input::player_input, systems::input::elevator_input).chain(),
+                (
+                    systems::input::build_ladder,
+                    systems::input::player_input,
+                    systems::input::elevator_input,
+                )
+                    .chain(),
                 systems::player::move_player,
                 (
                     systems::sound::toggle_mute,
-                    systems::sound::play_digging,
+                    systems::sound::play_effects,
+                    systems::notice::explain,
                     systems::sound::play_elevator,
                     systems::sound::apply_mute,
                 )

@@ -19,6 +19,7 @@ pub mod elevator;
 pub mod help;
 pub mod input;
 pub mod miner;
+pub mod notice;
 pub mod player;
 pub mod render;
 pub mod sky;

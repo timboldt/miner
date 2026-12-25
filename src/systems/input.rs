@@ -19,58 +19,145 @@ use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
 use crate::systems::miner::Miner;
+use crate::systems::player::Blocked;
 use bevy::prelude::*;
+
+/// The player put up a ladder.
+#[derive(Message)]
+pub struct LadderBuilt;
+
+const ARROWS: [KeyCode; 4] = [
+    KeyCode::ArrowLeft,
+    KeyCode::ArrowRight,
+    KeyCode::ArrowUp,
+    KeyCode::ArrowDown,
+];
+
+/// How long to hold down an arrow key before it starts to repeat.
+const HOLD_SECONDS: f32 = 0.25;
+/// Just faster than the miner is drawn walking, so that it looks smooth.
+const WALK_SECONDS: f32 = 0.14;
+/// Slower, to leave time to let go before wasting energy.
+const DIG_SECONDS: f32 = 0.25;
+
+/// Repeats the most recent arrow key for as long as it is held down.
+#[derive(Default)]
+pub struct HeldArrow {
+    key: Option<KeyCode>,
+    /// Time until the next step.
+    wait: f32,
+    repeating: bool,
+}
+
+impl HeldArrow {
+    /// Returns the key to act on now, if any.
+    fn step(&mut self, keys: &ButtonInput<KeyCode>, seconds: f32) -> Option<KeyCode> {
+        if let Some(key) = ARROWS.into_iter().find(|k| keys.just_pressed(*k)) {
+            *self = HeldArrow {
+                key: Some(key),
+                wait: HOLD_SECONDS,
+                repeating: false,
+            };
+            return self.key;
+        }
+        if !self.key.is_some_and(|k| keys.pressed(k)) {
+            // Go back to another key that is still down.
+            self.key = ARROWS.into_iter().find(|k| keys.pressed(*k));
+        }
+        self.key?;
+        self.wait -= seconds;
+        if self.wait > 0.0 {
+            return None;
+        }
+        self.repeating = true;
+        self.wait = WALK_SECONDS;
+        self.key
+    }
+}
 
 pub fn player_input(
     mut player: ResMut<Player>,
-    mut map: ResMut<Map>,
+    map: Res<Map>,
     mut elev: ResMut<Elevator>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut held: Local<HeldArrow>,
 ) {
     let depth = elev.depth();
     let player_in_elevator = player.x == ELEVATOR_SHAFT_X && (player.y - SKY_HEIGHT) == depth;
 
-    if keyboard_input.just_pressed(KeyCode::ArrowLeft) {
-        if player.x > 1 {
+    let mut step = held.step(&keyboard_input, time.delta_secs());
+    if player_in_elevator && held.repeating {
+        // Keep the elevator running, instead of stopping at every level.
+        step = held.key;
+    }
+    match step {
+        Some(KeyCode::ArrowLeft) if player.x > 1 => {
             player.target_x = player.x - 1;
         }
-    } else if keyboard_input.just_pressed(KeyCode::ArrowRight) {
-        if player.x < MAP_WIDTH - 3 {
+        Some(KeyCode::ArrowRight) if player.x < MAP_WIDTH - 3 => {
             player.target_x = player.x + 1;
         }
-    } else if keyboard_input.just_pressed(KeyCode::ArrowUp) {
-        if player_in_elevator {
-            elev.set_target_depth(depth - 1);
-        } else if player.y > SKY_HEIGHT {
-            player.target_y = player.y - 1;
+        Some(KeyCode::ArrowUp) => {
+            if player_in_elevator {
+                elev.set_target_depth(depth - 1);
+            } else if player.y > SKY_HEIGHT {
+                player.target_y = player.y - 1;
+            }
         }
-    } else if keyboard_input.just_pressed(KeyCode::ArrowDown) {
-        if player_in_elevator {
-            elev.set_target_depth(depth + 1);
-        } else if player.y < MAP_HEIGHT - 2 {
-            player.target_y = player.y + 1;
+        Some(KeyCode::ArrowDown) => {
+            if player_in_elevator {
+                elev.set_target_depth(depth + 1);
+            } else if player.y < MAP_HEIGHT - 2 {
+                player.target_y = player.y + 1;
+            }
         }
-    } else if keyboard_input.just_pressed(KeyCode::KeyL) {
-        if player.x < ELEVATOR_SHAFT_X
-            && map.tile(player.x, player.y) == TileType::Empty
-            && player.use_energy(5)
-        {
-            map.set_tile(player.x, player.y, TileType::Ladder);
-        }
-    } else if keyboard_input.just_pressed(KeyCode::KeyR) {
+        _ => {}
+    }
+    if step.is_some()
+        && !matches!(
+            map.tile(player.target_x, player.target_y),
+            TileType::Empty | TileType::Ladder | TileType::Sky
+        )
+    {
+        held.wait = held.wait.max(DIG_SECONDS);
+    }
+
+    if keyboard_input.just_pressed(KeyCode::KeyR)
+        && player.x < ELEVATOR_SHAFT_X
+        && player.y > GRASS_LEVEL
+    {
         // Rescue!
-        if player.x < ELEVATOR_SHAFT_X && player.y > GRASS_LEVEL {
-            player.pay_money(250);
-            player.x = ELEVATOR_SHAFT_X;
-            player.y = SKY_HEIGHT + depth;
-            player.target_x = player.x;
-            player.target_y = player.y;
-            elev.set_target_depth(0);
-        }
+        player.pay_money(250);
+        player.x = ELEVATOR_SHAFT_X;
+        player.y = SKY_HEIGHT + depth;
+        player.target_x = player.x;
+        player.target_y = player.y;
+        elev.set_target_depth(0);
     }
 
     player.rock_hammer =
         keyboard_input.pressed(KeyCode::ShiftLeft) || keyboard_input.pressed(KeyCode::ShiftRight);
+}
+
+pub fn build_ladder(
+    mut player: ResMut<Player>,
+    mut map: ResMut<Map>,
+    keyboard_input: Res<ButtonInput<KeyCode>>,
+    mut built: MessageWriter<LadderBuilt>,
+    mut blocked: MessageWriter<Blocked>,
+) {
+    if keyboard_input.just_pressed(KeyCode::KeyL)
+        && player.x < ELEVATOR_SHAFT_X
+        && map.tile(player.x, player.y) == TileType::Empty
+    {
+        if player.use_energy(5) {
+            map.set_tile(player.x, player.y, TileType::Ladder);
+            built.write(LadderBuilt);
+        } else {
+            blocked.write(Blocked::NoEnergy);
+        }
+    }
 }
 
 pub fn elevator_input(
@@ -127,6 +214,48 @@ fn camera_axis(player: f32, map_tiles: i32, view: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How many steps a held arrow takes in the given number of frames.
+    fn steps(held: &mut HeldArrow, keys: &ButtonInput<KeyCode>, frames: usize) -> usize {
+        (0..frames)
+            .filter(|_| held.step(keys, 1.0 / 60.0).is_some())
+            .count()
+    }
+
+    #[test]
+    fn tapping_takes_one_step() {
+        let (mut held, mut keys) = (HeldArrow::default(), ButtonInput::default());
+        keys.press(KeyCode::ArrowLeft);
+        assert_eq!(1, steps(&mut held, &keys, 1));
+        keys.clear();
+        assert_eq!(0, steps(&mut held, &keys, 10));
+        keys.release(KeyCode::ArrowLeft);
+        assert_eq!(0, steps(&mut held, &keys, 100));
+    }
+
+    #[test]
+    fn holding_repeats() {
+        let (mut held, mut keys) = (HeldArrow::default(), ButtonInput::default());
+        keys.press(KeyCode::ArrowLeft);
+        assert_eq!(1, steps(&mut held, &keys, 1));
+        keys.clear();
+        let count = steps(&mut held, &keys, 60);
+        assert!((5..=7).contains(&count), "{count}");
+    }
+
+    #[test]
+    fn latest_arrow_wins() {
+        let (mut held, mut keys) = (HeldArrow::default(), ButtonInput::default());
+        keys.press(KeyCode::ArrowLeft);
+        held.step(&keys, 0.01);
+        keys.clear();
+        keys.press(KeyCode::ArrowDown);
+        assert_eq!(Some(KeyCode::ArrowDown), held.step(&keys, 0.01));
+        keys.clear();
+        assert_eq!(Some(KeyCode::ArrowDown), held.step(&keys, 1.0));
+        keys.release(KeyCode::ArrowDown);
+        assert_eq!(Some(KeyCode::ArrowLeft), held.step(&keys, 1.0));
+    }
 
     // A 40-tile map spans -32 to 2528.
 
