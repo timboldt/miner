@@ -14,7 +14,7 @@
 
 #![warn(clippy::all)]
 
-use bevy::{core::FixedTimestep, prelude::*};
+use bevy::prelude::*;
 use bevy_simple_tilemap::prelude::*;
 
 mod constants;
@@ -28,23 +28,34 @@ mod systems;
 
 fn main() {
     App::new()
-        // Disable MSAA, as it produces weird rendering artifacts
-        .insert_resource(Msaa { samples: 1 })
+        .add_plugins(
+            // Nearest-neighbor sampling keeps adjacent tiles in the tileset from
+            // bleeding into each other.
+            DefaultPlugins.set(ImagePlugin::default_nearest()),
+        )
+        .add_plugins(SimpleTileMapPlugin)
+        .insert_resource(ClearColor(Color::srgb(0.4, 0.4, 0.4)))
+        .insert_resource(Time::<Fixed>::from_seconds(ELEVATOR_STEP_SECONDS))
         .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
         .insert_resource(Player::new(PLAYER_START_X, PLAYER_START_Y))
-        .add_plugins(DefaultPlugins)
-        .add_plugin(SimpleTileMapPlugin)
-        .add_startup_system(systems::render::setup)
-        .add_startup_system(systems::text::setup)
-        .add_system(systems::input::camera_input)
-        .add_system(systems::input::elevator_input)
-        .add_system(systems::input::player_input)
-        .add_system(systems::player::move_player)
-        .add_system(systems::elevator::move_elevator.with_run_criteria(FixedTimestep::step(0.1)))
-        .add_system(systems::render::update_tilemap)
-        .add_system(systems::render::show_player)
-        .add_system(systems::render::show_elevator)
-        .add_system(systems::text::update_money)
-        .add_system(systems::text::update_energy)
+        .add_systems(Startup, (systems::render::setup, systems::text::setup))
+        .add_systems(FixedUpdate, systems::elevator::move_elevator)
+        .add_systems(
+            Update,
+            (
+                // Input, then movement, then drawing the result.
+                (systems::input::player_input, systems::input::elevator_input).chain(),
+                systems::player::move_player,
+                (
+                    systems::input::camera_input,
+                    systems::render::update_tilemap,
+                    systems::render::show_player,
+                    systems::render::show_elevator,
+                    systems::text::update_money,
+                    systems::text::update_energy,
+                ),
+            )
+                .chain(),
+        )
         .run();
 }

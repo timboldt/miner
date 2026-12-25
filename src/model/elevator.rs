@@ -14,6 +14,9 @@
 
 #![warn(clippy::all)]
 
+use bevy::prelude::Resource;
+
+#[derive(Resource)]
 pub struct Elevator {
     // The depth is the current location. Zero is ground level.
     depth: i32,
