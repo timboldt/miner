@@ -34,6 +34,20 @@ Zoom controls:
 
 ![Screenshot](assets/screenshot1.png?raw=true "Screen Shot")
 
+## Building
+
+To play on the desktop: `cargo run`. (On WSL, if maximizing leaves an outline of the old window behind, use `WAYLAND_DISPLAY= cargo run`.)
+
+To play in a browser:
+
+```sh
+rustup target add wasm32-unknown-unknown
+./scripts/build-web.sh   # Tells you which wasm-bindgen to install, if needed.
+python3 -m http.server -d dist 8080
+```
+
+Then open <http://localhost:8080>. Pushing to `main` publishes the same build to GitHub Pages.
+
 ## Credits
 
 I originally started with Herbert Wolverson's Rogue Toolkit [Bracket-Lib](https://github.com/amethyst/bracket-lib), which makes 2D game development really simple. I later refactored it to use [Bevy](https://bevyengine.org/) instead.

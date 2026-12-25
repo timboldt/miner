@@ -2,9 +2,23 @@
 name = "miner"
 version = "0.1.0"
 authors = ["Tim Boldt <tim.boldt@gmail.com>"]
-edition = "2021"
+edition = "2024"
 
 [dependencies]
-bevy = "0.6"
-bevy_simple_tilemap = "0.7.0"
-rand = "0.8.5"
+# Only what a 2D game needs, to keep the web download small. Add the "audio"
+# feature when the sounds in assets/ get hooked up.
+bevy = { version = "0.20", default-features = false, features = ["2d", "ui"] }
+bevy_simple_tilemap = "0.22"
+rand = "0.10"
+
+# In the browser, rand gets its seed from JavaScript, which is opt-in.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+
+# Optimized for download size: cargo build --profile wasm-release
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"

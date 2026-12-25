@@ -24,31 +24,20 @@ use bevy_simple_tilemap::prelude::*;
 pub fn setup(
     asset_server: Res<AssetServer>,
     mut commands: Commands,
-    mut texture_atlases: ResMut<Assets<TextureAtlas>>,
+    mut texture_atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
 ) {
-    // Load tilesheet texture and make a texture atlas from it
-    let texture_handle = asset_server.load("64x64_tileset.png");
-    let texture_atlas = TextureAtlas::from_grid(texture_handle, Vec2::new(64.0, 64.0), 10, 4);
-    let texture_atlas_handle = texture_atlases.add(texture_atlas);
+    // Load tilesheet texture and describe how it is divided into tiles.
+    let image = asset_server.load("64x64_tileset.png");
+    let layout = TextureAtlasLayout::from_grid(UVec2::splat(TILE_SIZE as u32), 10, 4, None, None);
+    let layout_handle = texture_atlas_layouts.add(layout);
 
-    let cam = OrthographicCameraBundle::new_2d();
-    commands.spawn_bundle(cam);
+    // Disable MSAA, as it produces weird rendering artifacts.
+    commands.spawn((Camera2d, Msaa::Off));
 
-    let tilemap = TileMap::default();
-    let tilemap_bundle = TileMapBundle {
-        tilemap,
-        texture_atlas: texture_atlas_handle,
-        transform: Transform {
-            scale: Vec3::splat(1.0),
-            translation: Vec3::new(0.0, 0.0, 0.0),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    commands.spawn_bundle(tilemap_bundle);
+    // TileMap doesn't pull in a Transform by itself, and isn't drawn without one.
+    commands.spawn((TileMap::new(image, layout_handle), Transform::default()));
 
-    let map = Map::new(MAP_WIDTH as usize, MAP_HEIGHT as usize);
-    commands.insert_resource(map);
+    commands.insert_resource(Map::new(MAP_WIDTH as usize, MAP_HEIGHT as usize));
 }
 
 pub fn show_player(player: Res<Player>, mut query: Query<&mut TileMap>) {
@@ -73,7 +62,7 @@ pub fn show_elevator(elev: Res<Elevator>, mut query: Query<&mut TileMap>) {
         tm.set_tile(
             ivec3(
                 ELEVATOR_SHAFT_X,
-                1 - GRASS_LEVEL - elev.depth() as i32,
+                1 - GRASS_LEVEL - elev.depth(),
                 ELEVATOR_LAYER,
             ),
             Some(Tile {
@@ -83,7 +72,7 @@ pub fn show_elevator(elev: Res<Elevator>, mut query: Query<&mut TileMap>) {
         );
         for i in 0..elev.depth() {
             tm.set_tile(
-                ivec3(ELEVATOR_SHAFT_X, 1 - GRASS_LEVEL - i as i32, ELEVATOR_LAYER),
+                ivec3(ELEVATOR_SHAFT_X, 1 - GRASS_LEVEL - i, ELEVATOR_LAYER),
                 Some(Tile {
                     sprite_index: SpriteIndex::ElevatorCable as u32,
                     ..Default::default()
@@ -116,13 +105,15 @@ pub fn show_elevator(elev: Res<Elevator>, mut query: Query<&mut TileMap>) {
 
 pub fn update_tilemap(player: Res<Player>, map: Res<Map>, mut query: Query<&mut TileMap>) {
     for mut tm in query.iter_mut() {
-        if tm.chunks.is_empty() {
+        if tm.is_added() {
+            // First time through: draw the whole map.
             for x in 0..MAP_WIDTH {
                 for y in 0..MAP_HEIGHT {
                     set_tile(&mut tm, x, -y, map.tile(x, y));
                 }
             }
         } else {
+            // After that, only the area around the player can change.
             for x in player.x - 10..=player.x + 10 {
                 for y in player.y - 10..=player.y + 10 {
                     set_tile(&mut tm, x, -y, map.tile(x, y));

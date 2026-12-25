@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Miner</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #666; }
+      #game { display: block; outline: none; }
+      #status {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        padding: 1rem; text-align: center;
+        color: #fff; font: 1.25rem system-ui, sans-serif; pointer-events: none;
+      }
+      #status[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" tabindex="0"></canvas>
+    <div id="status" role="status">Loading Miner…</div>
+    <script type="module">
+      const status = document.getElementById("status");
+      const fail = (error) => {
+        console.error(error);
+        status.textContent = "Miner couldn't start. It needs a browser with WebGL2.";
+        status.hidden = false;
+      };
+      try {
+        const { default: init } = await import("./miner.js");
+        // init() starts the game, which takes over from here.
+        const started = init();
+        const canvas = document.getElementById("game");
+        // Bevy sizes the canvas once it is running.
+        new ResizeObserver((_, observer) => {
+          if (canvas.width !== 300 || canvas.height !== 150) {
+            status.hidden = true;
+            canvas.focus();
+            observer.disconnect();
+          }
+        }).observe(canvas);
+        await started;
+      } catch (error) {
+        // Not a failure: winit throws this to hand control to the browser's event loop.
+        if (!String(error).includes("Using exceptions for control flow")) fail(error);
+      }
+    </script>
+  </body>
+</html>

@@ -15,7 +15,10 @@
 #![warn(clippy::all)]
 
 use crate::model::player::Player;
-use bevy::prelude::*;
+use bevy::{
+    color::palettes::css::{GOLD, ORANGE},
+    prelude::*,
+};
 
 #[derive(Component)]
 pub struct MoneyText;
@@ -23,79 +26,55 @@ pub struct MoneyText;
 #[derive(Component)]
 pub struct EnergyText;
 
+const FONT_SIZE: FontSize = FontSize::Px(30.0);
+
 pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
-    commands.spawn_bundle(UiCameraBundle::default());
-    commands
-        .spawn_bundle(TextBundle {
-            style: Style {
-                align_self: AlignSelf::FlexEnd,
-                ..Default::default()
-            },
-            text: Text {
-                sections: vec![
-                    TextSection {
-                        value: "Money: ".to_string(),
-                        style: TextStyle {
-                            font: asset_server.load("fonts/FiraSans-Bold.ttf"),
-                            font_size: 30.0,
-                            color: Color::WHITE,
-                        },
-                    },
-                    TextSection {
-                        value: "".to_string(),
-                        style: TextStyle {
-                            font: asset_server.load("fonts/FiraMono-Medium.ttf"),
-                            font_size: 30.0,
-                            color: Color::GOLD,
-                        },
-                    },
-                ],
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .insert(MoneyText);
+    let label_font = TextFont {
+        font: asset_server.load("fonts/FiraSans-Bold.ttf").into(),
+        font_size: FONT_SIZE,
+        ..default()
+    };
+    let value_font = TextFont {
+        font: asset_server.load("fonts/FiraMono-Medium.ttf").into(),
+        font_size: FONT_SIZE,
+        ..default()
+    };
 
-    commands
-        .spawn_bundle(TextBundle {
-            style: Style {
-                align_self: AlignSelf::FlexEnd,
-                ..Default::default()
-            },
-            text: Text {
-                sections: vec![
-                    TextSection {
-                        value: "  Energy: ".to_string(),
-                        style: TextStyle {
-                            font: asset_server.load("fonts/FiraSans-Bold.ttf"),
-                            font_size: 30.0,
-                            color: Color::WHITE,
-                        },
-                    },
-                    TextSection {
-                        value: "".to_string(),
-                        style: TextStyle {
-                            font: asset_server.load("fonts/FiraMono-Medium.ttf"),
-                            font_size: 30.0,
-                            color: Color::ORANGE,
-                        },
-                    },
-                ],
-                ..Default::default()
-            },
-            ..Default::default()
-        })
-        .insert(EnergyText);
+    // A row along the top of the window: "Money: 1000  Energy: 100"
+    commands.spawn((
+        Node {
+            column_gap: px(16),
+            ..default()
+        },
+        children![
+            (
+                Text::new("Money: "),
+                label_font.clone(),
+                children![(
+                    TextSpan::default(),
+                    value_font.clone(),
+                    TextColor(GOLD.into()),
+                    MoneyText,
+                )],
+            ),
+            (
+                Text::new("Energy: "),
+                label_font,
+                children![(
+                    TextSpan::default(),
+                    value_font,
+                    TextColor(ORANGE.into()),
+                    EnergyText,
+                )],
+            ),
+        ],
+    ));
 }
 
-pub fn update_money(player: Res<Player>, mut query: Query<&mut Text, With<MoneyText>>) {
-    for mut text in query.iter_mut() {
-        text.sections[1].value = format!("{}", player.money());
-    }
+pub fn update_money(player: Res<Player>, mut span: Single<&mut TextSpan, With<MoneyText>>) {
+    span.0 = player.money().to_string();
 }
 
-pub fn update_energy(player: Res<Player>, mut query: Query<&mut Text, With<EnergyText>>) {
-    for mut text in query.iter_mut() {
-        text.sections[1].value = format!("{}", player.energy());
-    }
+pub fn update_energy(player: Res<Player>, mut span: Single<&mut TextSpan, With<EnergyText>>) {
+    span.0 = player.energy().to_string();
 }

@@ -19,7 +19,6 @@ use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
 use bevy::prelude::*;
-use rand::prelude::*;
 
 pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<Elevator>) {
     let depth = elev.depth();
@@ -40,14 +39,14 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
     match map.tile(player.target_x, player.target_y) {
         TileType::Dirt => {
             if player.use_energy(1) {
-                match thread_rng().gen_range(0..50) {
+                match rand::random_range(0..50) {
                     0..=9 => {
                         // Rock.
                         map.set_tile(
                             player.target_x,
                             player.target_y,
                             TileType::Rock {
-                                hardness: ((thread_rng().gen_range(0..50) + player.target_y) / 25)
+                                hardness: ((rand::random_range(0..50) + player.target_y) / 25)
                                     as u8,
                             },
                         );
@@ -58,8 +57,7 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
                             player.target_x,
                             player.target_y,
                             TileType::Treasure {
-                                value: ((thread_rng().gen_range(0..50) + player.target_y) / 35)
-                                    as u8,
+                                value: ((rand::random_range(0..50) + player.target_y) / 35) as u8,
                             },
                         );
                     }
@@ -67,7 +65,7 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
                         // Flooding.
                         for x in (player.target_x - 5)..=(player.target_x + 5) {
                             for y in (player.target_y - 5)..=(player.target_y + 5) {
-                                if thread_rng().gen_range(0..100) < 10
+                                if rand::random_range(0..100) < 10
                                     && (map.tile(x, y) == TileType::Empty
                                         || map.tile(x, y) == TileType::Dirt)
                                     && !(x == player.x && y == player.y)
@@ -82,7 +80,7 @@ pub fn move_player(mut player: ResMut<Player>, mut map: ResMut<Map>, elev: Res<E
                         // Cave-in.
                         for x in (player.target_x - 5)..=(player.target_x + 5) {
                             for y in (player.target_y - 5)..=(player.target_y + 5) {
-                                if thread_rng().gen_range(0..100) < 50
+                                if rand::random_range(0..100) < 50
                                     && (map.tile(x, y) == TileType::Empty
                                         || map.tile(x, y) == TileType::Ladder)
                                     && !(x == player.x && y == player.y)

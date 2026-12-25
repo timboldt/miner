@@ -15,6 +15,7 @@
 #![warn(clippy::all)]
 
 use crate::constants::*;
+use bevy::prelude::Resource;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TileType {
@@ -30,6 +31,7 @@ pub enum TileType {
     Water,
 }
 
+#[derive(Resource)]
 pub struct Map {
     height: usize,
     width: usize,

@@ -14,12 +14,15 @@
 
 #![warn(clippy::all)]
 
+use bevy::prelude::Resource;
+
 const INITIAL_MONEY: i32 = 1000;
 
 const MAX_ENERGY: i32 = 100;
 const INTIAL_ENERGY: i32 = MAX_ENERGY;
 const ENERGY_COST: i32 = 10;
 
+#[derive(Resource)]
 pub struct Player {
     pub x: i32,
     pub y: i32,
@@ -113,19 +116,19 @@ mod tests {
         p.refill_energy();
         assert_eq!(MAX_ENERGY, p.energy());
 
-        assert_eq!(true, p.use_energy(p.energy() / 2));
+        assert!(p.use_energy(p.energy() / 2));
         assert_eq!(MAX_ENERGY / 2, p.energy());
 
         p.refill_energy();
         assert_eq!(MAX_ENERGY, p.energy());
 
-        assert_eq!(true, p.use_energy(MAX_ENERGY / 2));
+        assert!(p.use_energy(MAX_ENERGY / 2));
         assert_eq!(MAX_ENERGY / 2, p.energy());
 
-        assert_eq!(true, p.use_energy(MAX_ENERGY / 2));
+        assert!(p.use_energy(MAX_ENERGY / 2));
         assert_eq!(0, p.energy());
 
-        assert_eq!(false, p.use_energy(1));
+        assert!(!p.use_energy(1));
         assert_eq!(0, p.energy());
     }
 
@@ -134,13 +137,13 @@ mod tests {
         let mut p = Player::new(0, 0);
 
         let m1 = p.money();
-        assert_eq!(true, p.use_energy(p.energy()));
+        assert!(p.use_energy(p.energy()));
         assert_eq!(m1, p.money());
         p.refill_energy();
         assert_eq!(m1 - p.energy() * ENERGY_COST, p.money());
 
         p.pay_money(p.money());
-        assert_eq!(true, p.use_energy(p.energy()));
+        assert!(p.use_energy(p.energy()));
         p.receive_money(2 * ENERGY_COST);
         p.refill_energy();
         assert_eq!(2, p.energy());
