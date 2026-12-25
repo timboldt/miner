@@ -14,7 +14,7 @@
 
 #![warn(clippy::all)]
 
-use bevy::prelude::*;
+use bevy::{asset::AssetMetaCheck, prelude::*};
 use bevy_simple_tilemap::prelude::*;
 
 mod constants;
@@ -31,7 +31,23 @@ fn main() {
         .add_plugins(
             // Nearest-neighbor sampling keeps adjacent tiles in the tileset from
             // bleeding into each other.
-            DefaultPlugins.set(ImagePlugin::default_nearest()),
+            DefaultPlugins
+                .set(ImagePlugin::default_nearest())
+                .set(AssetPlugin {
+                    // We have no .meta files; on the web, looking for them is a 404 per asset.
+                    meta_check: AssetMetaCheck::Never,
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Miner".into(),
+                        // These two only matter on the web: see web/index.html.
+                        canvas: Some("#game".into()),
+                        fit_canvas_to_parent: true,
+                        ..default()
+                    }),
+                    ..default()
+                }),
         )
         .add_plugins(SimpleTileMapPlugin)
         .insert_resource(ClearColor(Color::srgb(0.4, 0.4, 0.4)))

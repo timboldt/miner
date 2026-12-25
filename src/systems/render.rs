@@ -28,7 +28,7 @@ pub fn setup(
 ) {
     // Load tilesheet texture and describe how it is divided into tiles.
     let image = asset_server.load("64x64_tileset.png");
-    let layout = TextureAtlasLayout::from_grid(UVec2::splat(64), 10, 4, None, None);
+    let layout = TextureAtlasLayout::from_grid(UVec2::splat(TILE_SIZE as u32), 10, 4, None, None);
     let layout_handle = texture_atlas_layouts.add(layout);
 
     // Disable MSAA, as it produces weird rendering artifacts.

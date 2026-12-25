@@ -14,6 +14,7 @@
 
 #![warn(clippy::all)]
 
+pub const TILE_SIZE: i32 = 64;
 pub const MAP_WIDTH: i32 = 40;
 pub const MAP_HEIGHT: i32 = 60;
 pub const PLAYER_START_X: i32 = MAP_WIDTH - 5;
