@@ -54,7 +54,14 @@ fn main() {
         .insert_resource(Time::<Fixed>::from_seconds(ELEVATOR_STEP_SECONDS))
         .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
         .insert_resource(Player::new(PLAYER_START_X, PLAYER_START_Y))
-        .add_systems(Startup, (systems::render::setup, systems::text::setup))
+        .add_systems(
+            Startup,
+            (
+                systems::render::setup,
+                systems::text::setup,
+                systems::help::setup,
+            ),
+        )
         .add_systems(FixedUpdate, systems::elevator::move_elevator)
         .add_systems(
             Update,
@@ -69,6 +76,7 @@ fn main() {
                     systems::render::show_elevator,
                     systems::text::update_money,
                     systems::text::update_energy,
+                    systems::help::toggle_help,
                 ),
             )
                 .chain(),

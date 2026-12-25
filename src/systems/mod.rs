@@ -15,6 +15,7 @@
 #![warn(clippy::all)]
 
 pub mod elevator;
+pub mod help;
 pub mod input;
 pub mod player;
 pub mod render;

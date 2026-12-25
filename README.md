@@ -32,6 +32,11 @@ Zoom controls:
 - Z - zoom out.
 - X - zoom in.
 
+Help:
+
+- ? - show or hide the list of keys.
+- Esc - hide the list of keys.
+
 ![Screenshot](assets/screenshot1.png?raw=true "Screen Shot")
 
 ## Building

@@ -40,7 +40,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
         ..default()
     };
 
-    // A row along the top of the window: "Money: 1000  Energy: 100"
+    // A row along the top of the window: "Money: 1000  Energy: 100  ?: Help"
     commands.spawn((
         Node {
             column_gap: px(16),
@@ -59,7 +59,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
             ),
             (
                 Text::new("Energy: "),
-                label_font,
+                label_font.clone(),
                 children![(
                     TextSpan::default(),
                     value_font,
@@ -67,6 +67,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                     EnergyText,
                 )],
             ),
+            (Text::new("?: Help"), label_font),
         ],
     ));
 }
