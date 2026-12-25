@@ -21,4 +21,5 @@ pub mod input;
 pub mod miner;
 pub mod player;
 pub mod render;
+pub mod sky;
 pub mod text;

@@ -26,7 +26,6 @@ use crate::model::elevator::Elevator;
 use crate::model::map::{Map, TileType};
 use crate::model::player::Player;
 use crate::systems::player::Dug;
-use crate::systems::render::Tileset;
 use bevy::prelude::*;
 
 /// Speeds are in tiles per second.
@@ -37,6 +36,11 @@ const CATCH_UP: f32 = 7.0;
 const ELEVATOR_SPEED: f32 = 1.05 / ELEVATOR_STEP_SECONDS as f32;
 /// For getting the miner's feet onto the elevator's floor.
 const BOARDING_SPEED: f32 = 30.0;
+
+/// The picture of the car is this much taller than a tile, to fit the roof above the miner.
+const CAR_HEADROOM: f32 = 0.25;
+/// Where the cable comes out from under the top of the tower, in tiles from the top of the map.
+const CABLE_TOP: f32 = SKY_HEIGHT as f32 - 1.5 + 17.0 / 32.0;
 
 const SWING_SECONDS: f32 = 0.28;
 
@@ -153,7 +157,6 @@ pub fn setup(
     asset_server: Res<AssetServer>,
     mut commands: Commands,
     mut texture_atlas_layouts: ResMut<Assets<TextureAtlasLayout>>,
-    tileset: Res<Tileset>,
     player: Res<Player>,
     elev: Res<Elevator>,
 ) {
@@ -168,15 +171,33 @@ pub fn setup(
             },
         ),
     ));
+    // The back of the car goes behind the miner, and the front goes in front.
+    let car_size = uvec2(TILE_SIZE as u32, 80);
+    let car_layout =
+        texture_atlas_layouts.add(TextureAtlasLayout::from_grid(car_size, 2, 1, None, None));
+    let car_image = asset_server.load("elevator.png");
+    let car_sprite = |index| {
+        Sprite::from_atlas_image(
+            car_image.clone(),
+            TextureAtlas {
+                layout: car_layout.clone(),
+                index,
+            },
+        )
+    };
     commands.spawn((
         ElevatorCar {
             y: (SKY_HEIGHT + elev.depth()) as f32,
         },
-        tileset.sprite(SpriteIndex::Elevator as u32),
+        car_sprite(1),
+        children![(
+            car_sprite(0),
+            Transform::from_xyz(0.0, 0.0, ELEVATOR_BACK_Z - ELEVATOR_Z),
+        )],
     ));
     commands.spawn((
         ElevatorCable,
-        Sprite::from_color(Color::srgb_u8(0xb4, 0xa8, 0x3c), Vec2::ONE),
+        Sprite::from_color(Color::srgb_u8(0x87, 0x94, 0xa0), Vec2::ONE),
     ));
 }
 
@@ -194,14 +215,12 @@ pub fn show_elevator(
         (SKY_HEIGHT + elev.depth()) as f32,
         ELEVATOR_SPEED * time.delta_secs(),
     );
-    car_tf.translation = world_position(vec2(x, car.y), ELEVATOR_Z);
+    car_tf.translation = world_position(vec2(x, car.y - CAR_HEADROOM / 2.0), ELEVATOR_Z);
 
-    // The cable runs from the bottom of the hook's tile to the top of the car's.
-    let top = SKY_HEIGHT as f32 - 0.5;
-    let bottom = (car.y - 0.5).max(top);
-    // Pixel 30 and 31 of 64, to line up with the hook.
-    cable_tf.translation = world_position(vec2(x, (top + bottom) / 2.0), CABLE_Z) - Vec3::X;
-    cable_tf.scale = vec3(2.0, (bottom - top) * TILE_SIZE as f32, 1.0);
+    // The cable runs from the tower to the top of the car.
+    let bottom = car.y - 0.5 - CAR_HEADROOM;
+    cable_tf.translation = world_position(vec2(x, (CABLE_TOP + bottom) / 2.0), CABLE_Z);
+    cable_tf.scale = vec3(4.0, (bottom - CABLE_TOP) * TILE_SIZE as f32, 1.0);
 }
 
 pub fn show_miner(

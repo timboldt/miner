@@ -7,5 +7,6 @@ https://opengameart.org/users/owlishmedia
 Creative Commons CCO 1.0
 https://creativecommons.org/publicdomain/zero/1.0/
 
-The treasure and cracks in the tileset, and all of miner.png, are drawn by
-scripts/make-art.py.
+All of the tileset except for the dirt, grass and harder rocks, and all of the
+other pictures except for the screenshot, are drawn by scripts/make-art.py. The
+water and the softest rock are based on the original tiles.

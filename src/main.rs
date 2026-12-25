@@ -60,6 +60,7 @@ fn main() {
             (
                 systems::render::setup,
                 systems::miner::setup.after(systems::render::setup),
+                systems::sky::setup,
                 systems::text::setup,
                 systems::help::setup,
             ),
@@ -81,6 +82,7 @@ fn main() {
                 (
                     systems::input::camera_input,
                     systems::render::update_tilemap,
+                    systems::sky::drift,
                     systems::text::update_money,
                     systems::text::update_energy,
                     systems::help::toggle_help,
