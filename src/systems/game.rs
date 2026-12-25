@@ -17,13 +17,12 @@
 //! Rescues, and the end of the game.
 
 use crate::constants::*;
-use crate::model::elevator::Elevator;
-use crate::model::map::Map;
 use crate::model::player::Player;
 use bevy::{color::palettes::css::GOLD, prelude::*};
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
+pub enum Phase {
+    Title,
     Playing,
     Won,
     Bankrupt,
@@ -76,7 +75,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                 TextColor(GOLD.into())
             ),
             (EndText, Text::default(), font(28.0)),
-            (Text::new("Press Enter to play again."), font(22.0)),
+            (Text::new("Press Enter to continue."), font(22.0)),
         ],
     ));
 }
@@ -84,7 +83,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
 pub fn rescue(
     mut player: ResMut<Player>,
     mut request: ResMut<RescueRequest>,
-    mut outcome: ResMut<Outcome>,
+    mut phase: ResMut<Phase>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
 ) {
@@ -101,45 +100,30 @@ pub fn rescue(
         player.pay_for_rescue();
         player.move_to(RESCUE_X, RESCUE_Y);
     } else {
-        *outcome = Outcome::Bankrupt;
+        *phase = Phase::Bankrupt;
     }
 }
 
-pub fn show_outcome(
-    outcome: Res<Outcome>,
+pub fn show_ending(
+    phase: Res<Phase>,
     mut panel: Single<&mut Visibility, With<EndPanel>>,
     mut title: Single<&mut Text, With<EndTitle>>,
     mut text: Single<&mut Text, (With<EndText>, Without<EndTitle>)>,
 ) {
-    if !outcome.is_changed() {
+    if !phase.is_changed() {
         return;
     }
     **panel = Visibility::Inherited;
-    match *outcome {
-        Outcome::Playing => **panel = Visibility::Hidden,
-        Outcome::Won => {
+    match *phase {
+        Phase::Title | Phase::Playing => **panel = Visibility::Hidden,
+        Phase::Won => {
             title.0 = "You have won!".into();
             text.0 = "You retire in style.".into();
         }
-        Outcome::Bankrupt => {
+        Phase::Bankrupt => {
             title.0 = "You went bankrupt!".into();
             text.0 = "You give up mining and take up farming.".into();
         }
-    }
-}
-
-pub fn restart(
-    mut outcome: ResMut<Outcome>,
-    mut player: ResMut<Player>,
-    mut map: ResMut<Map>,
-    mut elev: ResMut<Elevator>,
-    keyboard_input: Res<ButtonInput<KeyCode>>,
-) {
-    if keyboard_input.just_pressed(KeyCode::Enter) {
-        *outcome = Outcome::Playing;
-        *player = Player::new(PLAYER_START_X, PLAYER_START_Y);
-        *map = Map::new();
-        *elev = Elevator::new(MAX_ELEVATOR_DEPTH);
     }
 }
 
@@ -150,20 +134,11 @@ mod tests {
     fn game() -> App {
         let mut app = App::new();
         app.insert_resource(Player::new(45, SKY_HEIGHT))
-            .insert_resource(Map::new())
-            .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
-            .insert_resource(Outcome::Playing)
+            .insert_resource(Phase::Playing)
             .insert_resource(Time::<()>::default())
             .init_resource::<RescueRequest>()
             .init_resource::<ButtonInput<KeyCode>>()
-            .add_systems(
-                Update,
-                (
-                    rescue.run_if(resource_equals(Outcome::Playing)),
-                    restart.run_if(not(resource_equals(Outcome::Playing))),
-                )
-                    .chain(),
-            );
+            .add_systems(Update, rescue.run_if(resource_equals(Phase::Playing)));
         app
     }
 
@@ -188,16 +163,13 @@ mod tests {
     }
 
     #[test]
-    fn bankrupt_and_try_again() {
+    fn too_many_rescues() {
         let mut app = game();
         for _ in 0..3 {
-            assert_eq!(Outcome::Playing, *app.world().resource::<Outcome>());
+            assert_eq!(Phase::Playing, *app.world().resource::<Phase>());
             press(&mut app, KeyCode::KeyR);
             press(&mut app, KeyCode::KeyR);
         }
-        assert_eq!(Outcome::Bankrupt, *app.world().resource::<Outcome>());
-        press(&mut app, KeyCode::Enter);
-        assert_eq!(Outcome::Playing, *app.world().resource::<Outcome>());
-        assert_eq!(1000, app.world().resource::<Player>().money());
+        assert_eq!(Phase::Bankrupt, *app.world().resource::<Phase>());
     }
 }

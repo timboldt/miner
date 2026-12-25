@@ -20,6 +20,7 @@ use crate::model::elevator::Elevator;
 use crate::model::map::TileType;
 use crate::model::rules::Hazard;
 use crate::systems::input::LadderBuilt;
+use crate::systems::music::Tunes;
 use crate::systems::player::{Dug, News};
 use bevy::{audio::Volume, prelude::*};
 
@@ -45,6 +46,7 @@ pub struct Sounds {
     cave_in: Clip,
     hammer: Clip,
     clunk: Clip,
+    jingle: Clip,
 }
 
 impl Sounds {
@@ -70,8 +72,8 @@ impl Sounds {
             News::Hazard(Hazard::CaveIn) => Some(&self.cave_in),
             News::Deposited(_) => Some(&self.gold),
             News::Bought(_) => Some(&self.silver),
-            // Digging it up made a sound already.
-            News::Found { .. } => None,
+            News::Found { .. } => Some(&self.jingle),
+            News::Welcome => None,
         }
     }
 }
@@ -88,7 +90,7 @@ pub struct ElevatorSound {
     level: f32,
 }
 
-pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
+pub fn setup(asset_server: Res<AssetServer>, tunes: Res<Tunes>, mut commands: Commands) {
     let clip = |path: &'static str, volume| Clip {
         source: asset_server.load(path),
         volume,
@@ -103,6 +105,10 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
         cave_in: clip("cave_in.ogg", 0.7),
         hammer: clip("hammer.wav", 0.6),
         clunk: clip("clunk.wav", 0.4),
+        jingle: Clip {
+            source: tunes.jingle.clone(),
+            volume: 0.12,
+        },
     });
     commands.spawn((
         ElevatorSound { level: 0.0 },
@@ -207,6 +213,7 @@ mod tests {
                 cave_in: clip(7.0),
                 hammer: clip(8.0),
                 clunk: clip(9.0),
+                jingle: clip(10.0),
             })
             .add_systems(Update, play_effects);
         for &tile in tiles {

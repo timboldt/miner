@@ -23,8 +23,9 @@ use crate::systems::player::{Blocked, News};
 use crate::systems::sound::{Muted, Sounds};
 use bevy::prelude::*;
 
+/// Longer messages get longer.
 const SHOW_SECONDS: f32 = 2.5;
-const WELCOME_SECONDS: f32 = 8.0;
+const SHOW_SECONDS_PER_LETTER: f32 = 0.09;
 /// Holding down a key keeps on failing. That is still the same problem, so only clunk again after
 /// a break that is longer than the time between repeats.
 const SAME_PROBLEM_SECONDS: f32 = 0.35;
@@ -71,6 +72,9 @@ fn problem_message(problem: Blocked) -> &'static str {
 
 fn news_message(news: News) -> String {
     match news {
+        News::Welcome => {
+            format!("Bank more than ${WINNING_MONEY} to retire in style. Press ? for help.")
+        }
         News::Found { value, price } => {
             let name = ["Silver", "Gold", "Platinum", "Gems"][value.min(3) as usize];
             format!("{name}! Worth ${price}.")
@@ -98,20 +102,18 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
             Notice {
                 next: None,
                 last: None,
-                left: WELCOME_SECONDS,
+                left: 0.0,
                 good: true,
                 was_low: false,
             },
-            Visibility::Inherited,
+            Visibility::Hidden,
             Node {
                 padding: UiRect::axes(px(16), px(8)),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.85)),
             children![(
-                Text::new(format!(
-                    "Bank more than ${WINNING_MONEY} to retire in style. Press ? for help."
-                )),
+                Text::default(),
                 TextFont {
                     font: asset_server.load("fonts/FiraSans-Bold.ttf").into(),
                     font_size: FontSize::Px(24.0),
@@ -177,7 +179,7 @@ pub fn show(
         *age += time.delta_secs();
     }
     if let Some((message, good)) = notice.next.take() {
-        notice.left = SHOW_SECONDS;
+        notice.left = SHOW_SECONDS.max(message.len() as f32 * SHOW_SECONDS_PER_LETTER);
         notice.good = good;
         for &child in children {
             if let Ok(mut text) = texts.get_mut(child) {

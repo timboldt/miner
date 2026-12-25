@@ -49,7 +49,13 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
     ),
     ("Zoom", &[("Z", "Zoom out"), ("X", "Zoom in")]),
     ("Sound", &[("M", "Turn sound off or on")]),
-    ("Help", &[("?", "Show or hide this"), ("Esc", "Hide this")]),
+    (
+        "Help",
+        &[
+            ("?", "Show or hide this"),
+            ("Esc", "Hide this, or go to the title"),
+        ],
+    ),
 ];
 
 pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
@@ -68,6 +74,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
     commands
         .spawn((
             HelpPanel,
+            GlobalZIndex(2),
             Visibility::Hidden,
             Node {
                 position_type: PositionType::Absolute,

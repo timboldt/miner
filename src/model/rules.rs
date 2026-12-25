@@ -34,8 +34,9 @@ pub const HIT_ROCK_COST: i32 = 1;
 pub const WATER_COST: i32 = 30;
 pub const LADDER_COST: i32 = 8;
 
-/// From 1, where treasure is worth a lot, to 8.
-pub const SKILL: i32 = 4;
+/// From 1, where treasure is worth a lot, to 8, where it hardly pays for the digging.
+pub const MAX_SKILL: i32 = 8;
+pub const DEFAULT_SKILL: i32 = 4;
 
 /// Cost of breaking sandstone, limestone, granite and bedrock.
 pub fn rock_cost(hardness: u8) -> i32 {
@@ -86,14 +87,14 @@ pub fn treasure(roll: i32, y: i32, flip: bool) -> u8 {
 
 pub const AMOUNT_ROLLS: i32 = 3;
 /// What a treasure sells for. Each roll is from 0 to 2.
-pub fn treasure_price(value: u8, roll1: i32, roll2: i32) -> i32 {
+pub fn treasure_price(value: u8, skill: i32, roll1: i32, roll2: i32) -> i32 {
     let price = match value {
         0 => 200,
         1 => 350,
         2 => 500,
         _ => 1250,
     };
-    price * (roll1 + roll2 + 1) / (SKILL + 1)
+    price * (roll1 + roll2 + 1) / (skill + 1)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,9 +160,11 @@ mod tests {
 
     #[test]
     fn prices() {
-        assert_eq!(40, treasure_price(0, 0, 0));
-        assert_eq!(210, treasure_price(1, 1, 1));
-        assert_eq!(1250, treasure_price(3, 2, 2));
+        assert_eq!(40, treasure_price(0, 4, 0, 0));
+        assert_eq!(210, treasure_price(1, 4, 1, 1));
+        assert_eq!(1250, treasure_price(3, 4, 2, 2));
+        assert_eq!(525, treasure_price(1, 1, 1, 1));
+        assert_eq!(22, treasure_price(0, 8, 0, 0));
     }
 
     #[test]

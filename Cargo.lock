@@ -3591,6 +3591,7 @@ dependencies = [
  "bevy_simple_tilemap",
  "getrandom",
  "rand",
+ "web-sys",
 ]
 
 [[package]]

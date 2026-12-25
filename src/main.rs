@@ -21,13 +21,12 @@ mod constants;
 use constants::*;
 
 mod model;
-use model::elevator::Elevator;
-use model::player::Player;
 
 mod systems;
-use systems::game::Outcome;
+use systems::game::Phase;
 
 fn main() {
+    let (game, menu) = systems::title::load();
     App::new()
         .add_plugins(
             // Nearest-neighbor sampling keeps adjacent tiles in the tileset from
@@ -53,12 +52,15 @@ fn main() {
         .add_plugins(SimpleTileMapPlugin)
         .insert_resource(ClearColor(Color::srgb(0.4, 0.4, 0.4)))
         .insert_resource(Time::<Fixed>::from_seconds(ELEVATOR_STEP_SECONDS))
-        .insert_resource(Elevator::new(MAX_ELEVATOR_DEPTH))
-        .insert_resource(Player::new(PLAYER_START_X, PLAYER_START_Y))
+        .insert_resource(game.player)
+        .insert_resource(game.elevator)
+        .insert_resource(game.map)
+        .insert_resource(menu)
+        .init_resource::<systems::music::Tunes>()
         .insert_resource(systems::sound::Muted(false))
         .add_message::<systems::player::Dug>()
         .add_message::<systems::player::News>()
-        .insert_resource(Outcome::Playing)
+        .insert_resource(Phase::Title)
         .init_resource::<systems::game::RescueRequest>()
         .add_message::<systems::player::Blocked>()
         .add_message::<systems::input::LadderBuilt>()
@@ -72,6 +74,7 @@ fn main() {
                 systems::text::setup,
                 systems::notice::setup,
                 systems::game::setup,
+                systems::title::setup.after(systems::render::setup),
                 systems::help::setup,
             ),
         )
@@ -87,9 +90,17 @@ fn main() {
                     systems::game::rescue,
                 )
                     .chain()
-                    .run_if(resource_equals(Outcome::Playing)),
-                systems::player::move_player.run_if(resource_equals(Outcome::Playing)),
-                systems::game::restart.run_if(not(resource_equals(Outcome::Playing))),
+                    .run_if(resource_equals(Phase::Playing)),
+                systems::player::move_player.run_if(resource_equals(Phase::Playing)),
+                (
+                    systems::title::choose.run_if(resource_equals(Phase::Title)),
+                    systems::title::save.run_if(resource_equals(Phase::Playing)),
+                    systems::title::leave_ending.run_if(
+                        resource_equals(Phase::Won).or_else(resource_equals(Phase::Bankrupt)),
+                    ),
+                )
+                    // Only one of these, so that a key doesn't count twice.
+                    .distributive_run_if(not(resource_changed::<Phase>)),
                 (
                     systems::sound::toggle_mute,
                     systems::sound::play_effects,
@@ -97,6 +108,7 @@ fn main() {
                     systems::notice::tell_news,
                     systems::notice::show,
                     systems::sound::play_elevator,
+                    systems::music::play,
                     systems::sound::apply_mute,
                 )
                     .chain(),
@@ -115,7 +127,8 @@ fn main() {
                     systems::text::update_supplies,
                     systems::text::update_muted,
                     systems::help::toggle_help,
-                    systems::game::show_outcome,
+                    systems::game::show_ending,
+                    systems::title::show,
                 ),
             )
                 .chain(),
