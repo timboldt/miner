@@ -21,6 +21,7 @@ use crate::model::rules::{Hazard, LOW_SUPPLIES, RESCUE_PRICE, WINNING_MONEY};
 use crate::systems::game::RescueRequest;
 use crate::systems::player::{Blocked, News};
 use crate::systems::sound::{Muted, Sounds};
+use crate::systems::touch::{CONTROLS_HEIGHT, TouchMode};
 use bevy::prelude::*;
 
 /// Longer messages get longer.
@@ -43,6 +44,9 @@ pub struct Notice {
     was_low: bool,
 }
 
+#[derive(Component)]
+pub struct NoticeRow;
+
 impl Notice {
     /// Returns true if this is a new problem.
     fn report(&mut self, problem: Blocked) -> bool {
@@ -53,7 +57,18 @@ impl Notice {
     }
 }
 
-fn problem_message(problem: Blocked) -> &'static str {
+fn problem_message(problem: Blocked, touch: bool) -> &'static str {
+    if touch {
+        match problem {
+            Blocked::NoSupplies => {
+                return "Out of supplies! Buy more at a store, or tap Rescue.";
+            }
+            Blocked::RockNeedsShift => return "That's rock. Hold Hammer to break it.",
+            Blocked::WaterNeedsShift => return "That's water. Hold Hammer to bail it out.",
+            Blocked::ClimbNeedsLadder => return "Nothing to climb. Tap Ladder to build one.",
+            _ => {}
+        }
+    }
     match problem {
         Blocked::NoSupplies => "Out of supplies! Buy more at a store, or press R for a rescue.",
         Blocked::RockNeedsShift => "That's rock. Hold Shift to break it.",
@@ -70,10 +85,11 @@ fn problem_message(problem: Blocked) -> &'static str {
     }
 }
 
-fn news_message(news: News) -> String {
+fn news_message(news: News, touch: bool) -> String {
     match news {
         News::Welcome => {
-            format!("Bank more than ${WINNING_MONEY} to retire in style. Press ? for help.")
+            let help = if touch { "Tap Help" } else { "Press ?" };
+            format!("Bank more than ${WINNING_MONEY} to retire in style. {help} for help.")
         }
         News::Found { value, price } => {
             let name = ["Silver", "Gold", "Platinum", "Gems"][value.min(3) as usize];
@@ -91,6 +107,7 @@ fn news_message(news: News) -> String {
 pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
     // Centered near the bottom of the window, clear of the miner and the help.
     commands.spawn((
+        NoticeRow,
         Node {
             position_type: PositionType::Absolute,
             bottom: px(32),
@@ -124,10 +141,16 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
     ));
 }
 
+/// Keeps clear of the touch controls.
+pub fn place(mode: Res<TouchMode>, mut row: Single<&mut Node, With<NoticeRow>>) {
+    row.bottom = px(if mode.0 { CONTROLS_HEIGHT } else { 32.0 });
+}
+
 pub fn explain_problems(
     mut commands: Commands,
     sounds: Res<Sounds>,
     muted: Res<Muted>,
+    mode: Res<TouchMode>,
     mut blocked: MessageReader<Blocked>,
     mut notice: Single<&mut Notice>,
 ) {
@@ -140,13 +163,14 @@ pub fn explain_problems(
         if notice.report(problem) {
             sounds.play_clunk(&mut commands, &muted);
         }
-        notice.next = Some((problem_message(problem).into(), false));
+        notice.next = Some((problem_message(problem, mode.0).into(), false));
     }
 }
 
 pub fn tell_news(
     player: Res<Player>,
     rescue: Res<RescueRequest>,
+    mode: Res<TouchMode>,
     mut news: MessageReader<News>,
     mut notice: Single<&mut Notice>,
 ) {
@@ -156,13 +180,14 @@ pub fn tell_news(
     }
     notice.was_low = low;
     for &news in news.read() {
-        notice.next = Some((news_message(news), true));
+        notice.next = Some((news_message(news, mode.0), true));
     }
     if rescue.seconds > 0.0 {
+        let again = if mode.0 { "Tap Rescue" } else { "Press R" };
         let message = if player.can_afford_rescue() {
-            format!("A rescue costs ${RESCUE_PRICE}. Press R again to pay.")
+            format!("A rescue costs ${RESCUE_PRICE}. {again} again to pay.")
         } else {
-            format!("You can't pay the ${RESCUE_PRICE} for a rescue. Press R again to give up.")
+            format!("You can't pay the ${RESCUE_PRICE} for a rescue. {again} again to give up.")
         };
         notice.next = Some((message, false));
     }

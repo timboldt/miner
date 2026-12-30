@@ -3,10 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Miner</title>
     <link rel="icon" href="data:," />
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #666; }
+      /* Leave all touches to the game: no scrolling, zooming, selecting or callouts. */
+      html, body, #game {
+        touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
+        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      }
       #game { display: block; outline: none; }
       #status {
         position: fixed; inset: 0; display: grid; place-items: center;
@@ -39,12 +46,93 @@
       }
       const wake = () => {
         for (const context of audio) {
-          if (context.state === "suspended") context.resume().catch(console.warn);
+          // Not just "suspended": Safari also has "interrupted".
+          if (context.state !== "running") context.resume().catch(console.warn);
         }
       };
       for (const type of ["keydown", "pointerdown", "touchend"]) {
         addEventListener(type, wake, { capture: true });
       }
+      // On an iPad, Safari sometimes reports a second finger as a touch but not as a
+      // pointer, and pointers are all that the game's window library listens to: the thumb
+      // that came down was ignored until it was lifted. So on a touch screen this makes the
+      // pointer events itself, out of the touches, and hides the browser's own.
+      (function () {
+        if (!("ontouchstart" in window) || !window.PointerEvent) return;
+        const canvas = document.getElementById("game");
+        const coalesces = "getCoalescedEvents" in PointerEvent.prototype;
+        // The fingers on the canvas, by the browser's name for each touch.
+        const down = new Map();
+        // A new number for every touch, so that none is ever mistaken for the last one.
+        let next = 1000;
+
+        for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) {
+          window.addEventListener(
+            type,
+            function (event) {
+              const real = event.isTrusted && event.pointerType === "touch";
+              if (real && event.target === canvas) event.stopImmediatePropagation();
+            },
+            { capture: true },
+          );
+        }
+
+        function send(type, finger) {
+          const moving = type === "pointermove";
+          const lifted = type === "pointerup" || type === "pointercancel";
+          const event = new PointerEvent(type, {
+            pointerId: finger.id,
+            pointerType: "touch",
+            clientX: finger.x,
+            clientY: finger.y,
+            button: moving ? -1 : 0,
+            buttons: lifted ? 0 : 1,
+            pressure: lifted ? 0 : 0.5,
+            bubbles: true,
+            cancelable: true,
+          });
+          const box = canvas.getBoundingClientRect();
+          Object.defineProperty(event, "offsetX", { value: finger.x - box.left });
+          Object.defineProperty(event, "offsetY", { value: finger.y - box.top });
+          // The list is empty for an event that a page has made.
+          if (coalesces) {
+            Object.defineProperty(event, "getCoalescedEvents", { value: () => [event] });
+          }
+          canvas.dispatchEvent(event);
+        }
+
+        // Every touch event lists all the fingers there are, so whatever was missed before
+        // is put right by the next one.
+        function update(event) {
+          if (event.target !== canvas) return;
+          event.preventDefault();
+          const now = new Map();
+          for (const touch of event.touches) {
+            if (touch.target === canvas) now.set(touch.identifier, touch);
+          }
+          for (const [name, finger] of [...down]) {
+            if (now.has(name)) continue;
+            down.delete(name);
+            send(event.type === "touchcancel" ? "pointercancel" : "pointerup", finger);
+          }
+          for (const [name, touch] of now) {
+            const finger = down.get(name);
+            const [x, y] = [touch.clientX, touch.clientY];
+            if (!finger) {
+              const fresh = { id: next++, x, y };
+              down.set(name, fresh);
+              send("pointerdown", fresh);
+            } else if (finger.x !== x || finger.y !== y) {
+              finger.x = x;
+              finger.y = y;
+              send("pointermove", finger);
+            }
+          }
+        }
+        for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+          window.addEventListener(type, update, { capture: true, passive: false });
+        }
+      })();
       try {
         const { default: init } = await import("./miner.js");
         // init() starts the game, which takes over from here.

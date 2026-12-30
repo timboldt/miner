@@ -65,6 +65,15 @@ Help:
 
 ![Screenshot](assets/screenshot1.png?raw=true "Screen Shot")
 
+Touch screen:
+
+- The controls appear on the screen by themselves on a tablet, or at the first touch.
+- Arrow pad - move and dig. Hold to keep going, and slide to change direction.
+- Hammer - hold it while moving, to break rock and bail out water.
+- Ladder, Call (the elevator), Rescue, Menu, Help and Sound - the same as the keys above.
+- Pinch - zoom.
+- On an iPad, use Share, then Add to Home Screen, to play without the browser around it.
+
 ## Building
 
 To play on the desktop: `cargo run`. (On WSL, if maximizing leaves an outline of the old window behind, use `WAYLAND_DISPLAY= cargo run`.)

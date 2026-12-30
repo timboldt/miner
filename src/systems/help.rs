@@ -16,6 +16,7 @@
 
 //! A list of the available keys, shown and hidden with "?".
 
+use crate::systems::touch::ShowWith;
 use bevy::{
     color::palettes::css::GOLD,
     input::keyboard::{Key, KeyboardInput},
@@ -27,8 +28,11 @@ pub struct HelpPanel;
 
 const FONT_SIZE: FontSize = FontSize::Px(20.0);
 
-/// Section titles, each with its keys and what they do. Keep in sync with input.rs and README.md.
-const HELP: &[(&str, &[(&str, &str)])] = &[
+/// Section titles, each with its keys and what they do.
+type Help = &'static [(&'static str, &'static [(&'static str, &'static str)])];
+
+/// Keep in sync with input.rs and README.md.
+const KEYBOARD_HELP: Help = &[
     (
         "Player",
         &[
@@ -54,6 +58,35 @@ const HELP: &[(&str, &[(&str, &str)])] = &[
         &[
             ("?", "Show or hide this"),
             ("Esc", "Hide this, or go to the title"),
+        ],
+    ),
+];
+
+/// Keep in sync with touch.rs and README.md.
+const TOUCH_HELP: Help = &[
+    (
+        "Player",
+        &[
+            ("Arrows", "Move, dig, and visit buildings"),
+            ("Hammer", "Hold to break rock, bail out water"),
+            ("Ladder", "Build a ladder"),
+            ("Rescue", "Call for a rescue ($500)"),
+        ],
+    ),
+    (
+        "Elevator",
+        &[
+            ("Up/Down", "Ride, when inside"),
+            ("Call", "Summon to your level"),
+        ],
+    ),
+    ("Zoom", &[("Pinch", "Zoom out or in")]),
+    (
+        "Other",
+        &[
+            ("Menu", "Go to the title"),
+            ("Help", "Show or hide this"),
+            ("Sound", "Turn sound off or on"),
         ],
     ),
 ];
@@ -90,8 +123,16 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.85)),
         ))
         .with_children(|panel| {
-            for (title, keys) in HELP {
+            let lines = [
+                (ShowWith::Keyboard, KEYBOARD_HELP),
+                (ShowWith::Touch, TOUCH_HELP),
+            ];
+            for (show, (title, keys)) in lines
+                .into_iter()
+                .flat_map(|(show, help)| help.iter().map(move |section| (show, section)))
+            {
                 panel.spawn((
+                    show,
                     Text::new(*title),
                     title_font.clone(),
                     TextColor(GOLD.into()),
@@ -101,8 +142,8 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                     },
                 ));
                 for (key, action) in *keys {
-                    panel.spawn((Text::new(*key), key_font.clone()));
-                    panel.spawn((Text::new(*action), title_font.clone()));
+                    panel.spawn((show, Text::new(*key), key_font.clone()));
+                    panel.spawn((show, Text::new(*action), title_font.clone()));
                 }
             }
         });

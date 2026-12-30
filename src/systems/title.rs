@@ -27,6 +27,7 @@ use crate::systems::help::HelpPanel;
 use crate::systems::player::News;
 use crate::systems::render::Tileset;
 use crate::systems::storage;
+use crate::systems::touch::{OnDark, ShowWith, TouchKey, TouchMode};
 use bevy::{color::palettes::css::GOLD, prelude::*};
 
 /// How often to save the game.
@@ -66,6 +67,9 @@ pub enum TitleLine {
     Skill,
 }
 
+#[derive(Component)]
+pub struct TitleButton;
+
 /// The title from 1986, built out of the same things: granite, a ladder, limestone, sandstone and
 /// dirt. (The N was bedrock, but that is too dark now.)
 const TITLE: [&str; 5] = [
@@ -87,6 +91,16 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands, tileset: Re
         align_items: AlignItems::Center,
         row_gap: px(gap),
         ..default()
+    };
+    // Only looks like one on a touch screen.
+    let button = |key| {
+        (
+            TouchKey(key),
+            TitleButton,
+            OnDark,
+            Node::default(),
+            BackgroundColor::DEFAULT,
+        )
     };
     // Half the size of a tile, so that the pixels stay square.
     let tile = px(TILE_SIZE / 2);
@@ -135,21 +149,42 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands, tileset: Re
             panel.spawn((
                 column(10),
                 children![
-                    (Text::default(), font(26.0), TitleLine::Continue),
-                    (Text::default(), font(26.0), TitleLine::NewGame),
+                    (button(KeyCode::Enter), children![(Text::default(), font(26.0), TitleLine::Continue)]),
+                    (button(KeyCode::KeyN), children![(Text::default(), font(26.0), TitleLine::NewGame)]),
                 ],
             ));
             panel.spawn((
                 column(4),
                 children![
-                    (Text::default(), font(26.0), TitleLine::Skill),
                     (
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: px(24),
+                            ..default()
+                        },
+                        children![
+                            (button(KeyCode::ArrowLeft), ShowWith::Touch, children![(Text::new("−"), font(32.0))]),
+                            (Text::default(), font(26.0), TitleLine::Skill),
+                            (button(KeyCode::ArrowRight), ShowWith::Touch, children![(Text::new("+"), font(32.0))]),
+                        ],
+                    ),
+                    (
+                        ShowWith::Keyboard,
                         Text::new("Left and Right, or 1 to 8, to change. Treasure is worth less at higher levels."),
+                        font(18.0),
+                    ),
+                    (
+                        ShowWith::Touch,
+                        Text::new("Treasure is worth less at higher levels."),
                         font(18.0),
                     ),
                 ],
             ));
-            panel.spawn((Text::new("?: Help     M: Sound off or on"), font(18.0)));
+            panel.spawn((
+                ShowWith::Keyboard,
+                Text::new("?: Help     M: Sound off or on"),
+                font(18.0),
+            ));
         });
 }
 
@@ -158,7 +193,9 @@ pub fn show(
     menu: Res<Menu>,
     player: Res<Player>,
     mut panel: Single<&mut Visibility, With<TitlePanel>>,
+    mode: Res<TouchMode>,
     mut lines: Query<(&TitleLine, &mut Text)>,
+    mut buttons: Query<(&TouchKey, &mut Node), With<TitleButton>>,
 ) {
     panel.set_if_neq(if *phase == Phase::Title {
         Visibility::Inherited
@@ -169,15 +206,36 @@ pub fn show(
         return;
     }
     let saved = menu.saved.is_some();
+    let key = |name: &str| {
+        if mode.0 {
+            String::new()
+        } else {
+            format!("{name}: ")
+        }
+    };
+    let padding = if mode.0 {
+        UiRect::axes(px(24), px(12))
+    } else {
+        UiRect::ZERO
+    };
+    for (button, mut node) in &mut buttons {
+        // There may be no game to replace.
+        let hidden = button.0 == KeyCode::KeyN && !saved;
+        let padding = if hidden { UiRect::ZERO } else { padding };
+        if node.padding != padding {
+            node.padding = padding;
+        }
+    }
     for (line, mut text) in &mut lines {
         text.set_if_neq(Text(match line {
             TitleLine::Continue if saved => format!(
-                "Enter: Continue at skill level {}, with ${} in the bank",
+                "{}Continue at skill level {}, with ${} in the bank",
+                key("Enter"),
                 player.skill(),
                 player.money()
             ),
-            TitleLine::Continue => "Enter: New game".into(),
-            TitleLine::NewGame if saved => "N: New game, instead of the saved one".into(),
+            TitleLine::Continue => key("Enter") + "New game",
+            TitleLine::NewGame if saved => key("N") + "New game, instead of the saved one",
             TitleLine::NewGame => String::new(),
             TitleLine::Skill if saved => format!("Skill level for a new game: {}", menu.skill),
             TitleLine::Skill => format!("Skill level: {}", menu.skill),

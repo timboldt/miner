@@ -21,6 +21,7 @@ use crate::model::player::Player;
 use crate::model::rules::LADDER_COST;
 use crate::systems::miner::Miner;
 use crate::systems::player::Blocked;
+use crate::systems::touch::{CONTROLS_HEIGHT, Fingers, TouchMode};
 use bevy::prelude::*;
 
 /// The player put up a ladder.
@@ -167,6 +168,7 @@ pub fn camera_input(
     window: Single<&Window>,
     miner: Single<&Miner>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
+    touch: (Res<TouchMode>, Res<Fingers>),
     time: Res<Time>,
 ) {
     const ZOOM_SPEED: f32 = 10.0;
@@ -177,20 +179,34 @@ pub fn camera_input(
         tf.scale += Vec3::splat(ZOOM_SPEED) * time.delta_secs();
     }
 
+    let (mode, fingers) = touch;
+    if fingers.pinch != 1.0 {
+        // No further out than the whole map.
+        let whole = Vec2::new(MAP_WIDTH as f32, MAP_HEIGHT as f32) * TILE_SIZE as f32;
+        let limit = (whole / window.size().max(Vec2::ONE)).max_element();
+        tf.scale = (tf.scale * fingers.pinch).min(Vec3::splat(limit));
+    }
+
     tf.scale = tf.scale.max(Vec3::ONE);
     // Follow the player, but don't show the emptiness beyond the edges of the map.
     let view = window.size() * tf.scale.truncate();
-    tf.translation.x = camera_axis(miner.position().x, MAP_WIDTH, view.x);
-    tf.translation.y = -camera_axis(miner.position().y, MAP_HEIGHT, view.y);
+    tf.translation.x = camera_axis(miner.position().x, MAP_WIDTH, view.x, 0.0);
+    // Except to keep the bottom of the mine clear of the touch controls.
+    let margin = if mode.0 {
+        CONTROLS_HEIGHT * tf.scale.y
+    } else {
+        0.0
+    };
+    tf.translation.y = -camera_axis(miner.position().y, MAP_HEIGHT, view.y, margin);
 }
 
 /// Where to center the camera along one axis, given the player's position in tiles, the number of tiles in the
-/// map and the length of the visible area.
-fn camera_axis(player: f32, map_tiles: i32, view: f32) -> f32 {
+/// map, the length of the visible area, and how much of it may go past the far end of the map.
+fn camera_axis(player: f32, map_tiles: i32, view: f32, margin: f32) -> f32 {
     let tile = TILE_SIZE as f32;
     // Tiles are centered on their coordinates, so the map starts half a tile before zero.
     let min = -tile / 2.0 + view / 2.0;
-    let max = (map_tiles as f32 - 0.5) * tile - view / 2.0;
+    let max = (map_tiles as f32 - 0.5) * tile + margin - view / 2.0;
     if min > max {
         // The whole map fits: center it.
         (min + max) / 2.0
@@ -249,18 +265,24 @@ mod tests {
 
     #[test]
     fn camera_follows_player_in_the_middle() {
-        assert_eq!(1280.0, camera_axis(20.0, 40, 1000.0));
+        assert_eq!(1280.0, camera_axis(20.0, 40, 1000.0, 0.0));
     }
 
     #[test]
     fn camera_stops_at_map_edges() {
-        assert_eq!(-32.0 + 500.0, camera_axis(1.0, 40, 1000.0));
-        assert_eq!(2528.0 - 500.0, camera_axis(38.0, 40, 1000.0));
+        assert_eq!(-32.0 + 500.0, camera_axis(1.0, 40, 1000.0, 0.0));
+        assert_eq!(2528.0 - 500.0, camera_axis(38.0, 40, 1000.0, 0.0));
+    }
+
+    #[test]
+    fn camera_leaves_room_for_controls_at_the_far_end() {
+        assert_eq!(-32.0 + 500.0, camera_axis(1.0, 40, 1000.0, 200.0));
+        assert_eq!(2728.0 - 500.0, camera_axis(38.0, 40, 1000.0, 200.0));
     }
 
     #[test]
     fn camera_centers_map_smaller_than_view() {
-        assert_eq!(1248.0, camera_axis(1.0, 40, 5000.0));
-        assert_eq!(1248.0, camera_axis(38.0, 40, 5000.0));
+        assert_eq!(1248.0, camera_axis(1.0, 40, 5000.0, 0.0));
+        assert_eq!(1248.0, camera_axis(38.0, 40, 5000.0, 0.0));
     }
 }
