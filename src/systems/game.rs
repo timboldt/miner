@@ -18,6 +18,7 @@
 
 use crate::constants::*;
 use crate::model::player::Player;
+use crate::systems::touch::{OnDark, ShowWith, TouchKey};
 use bevy::{color::palettes::css::GOLD, prelude::*};
 
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +76,22 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                 TextColor(GOLD.into())
             ),
             (EndText, Text::default(), font(28.0)),
-            (Text::new("Press Enter to continue."), font(22.0)),
+            (
+                ShowWith::Keyboard,
+                Text::new("Press Enter to continue."),
+                font(22.0),
+            ),
+            (
+                ShowWith::Touch,
+                TouchKey(KeyCode::Enter),
+                OnDark,
+                Node {
+                    padding: UiRect::axes(px(32), px(16)),
+                    ..default()
+                },
+                BackgroundColor::DEFAULT,
+                children![(Text::new("Continue"), font(28.0))],
+            ),
         ],
     ));
 }

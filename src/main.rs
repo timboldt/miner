@@ -14,7 +14,7 @@
 
 #![warn(clippy::all)]
 
-use bevy::{asset::AssetMetaCheck, prelude::*};
+use bevy::{asset::AssetMetaCheck, input::keyboard::keyboard_input_system, prelude::*};
 use bevy_simple_tilemap::prelude::*;
 
 mod constants;
@@ -58,6 +58,8 @@ fn main() {
         .insert_resource(menu)
         .init_resource::<systems::music::Tunes>()
         .insert_resource(systems::sound::Muted(false))
+        .insert_resource(systems::touch::detect())
+        .init_resource::<systems::touch::Fingers>()
         .add_message::<systems::player::Dug>()
         .add_message::<systems::player::News>()
         .insert_resource(Phase::Title)
@@ -76,7 +78,12 @@ fn main() {
                 systems::game::setup,
                 systems::title::setup.after(systems::render::setup),
                 systems::help::setup,
+                systems::touch::setup,
             ),
+        )
+        .add_systems(
+            PreUpdate,
+            systems::touch::press_keys.before(keyboard_input_system),
         )
         .add_systems(FixedUpdate, systems::elevator::move_elevator)
         .add_systems(
@@ -129,6 +136,9 @@ fn main() {
                     systems::help::toggle_help,
                     systems::game::show_ending,
                     systems::title::show,
+                    (systems::touch::show_mode, systems::notice::place)
+                        .distributive_run_if(resource_changed::<systems::touch::TouchMode>),
+                    systems::touch::show_controls,
                 ),
             )
                 .chain(),

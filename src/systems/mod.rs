@@ -29,3 +29,4 @@ pub mod sound;
 pub mod storage;
 pub mod text;
 pub mod title;
+pub mod touch;

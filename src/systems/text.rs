@@ -17,6 +17,7 @@
 use crate::model::player::Player;
 use crate::model::rules::LOW_SUPPLIES;
 use crate::systems::sound::Muted;
+use crate::systems::touch::ShowWith;
 use bevy::{
     color::palettes::css::{GOLD, ORANGE, SILVER, TOMATO},
     prelude::*,
@@ -87,7 +88,7 @@ pub fn setup(asset_server: Res<AssetServer>, mut commands: Commands) {
                     SuppliesText,
                 )],
             ),
-            (Text::new("?: Help"), label_font.clone()),
+            (ShowWith::Keyboard, Text::new("?: Help"), label_font.clone()),
             (
                 Text::new("Sound off"),
                 label_font,
